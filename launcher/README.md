@@ -118,10 +118,15 @@ Builds without the Android SDK using standard Ubuntu 24.04 packages (or WSL on W
 
 ```sh
 bash glass-tools/setup.sh        # one-time: aapt2, javac, proguard, dalvik-exchange, apksigner, android.jar
-bash glass-tools/build-apk.sh    # -> launcher/prebuilt/cleartv-home.apk
+
+# One-time: create your own signing key (both files are git-ignored)
+keytool -genkeypair -keystore launcher/release.keystore -alias home \
+  -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=clearTV home"
+
+CLEARTV_KEYPASS=<your-password> bash glass-tools/build-apk.sh    # -> launcher/prebuilt/cleartv-home.apk
 ```
 
-Signed with `launcher/release.keystore` (alias `home`), reading the password from `CLEARTV_KEYPASS` or `launcher/release.keypass` (both git-ignored). When releasing a new version, bump `VERSION` and `VERSION_CODE` in `version.env` (never decrease `VERSION_CODE`), build, test on a TV, and update the prebuilt APK.
+You can also store the password in `launcher/release.keypass` (git-ignored) or point `CLEARTV_KEYSTORE` to another keystore file. Note that an APK signed with your own key cannot update the prebuilt APK in place (`adb uninstall tv.cleartv.home` first; export settings beforehand if you want to keep them). When releasing a new version, bump `VERSION` and `VERSION_CODE` in `version.env` (never decrease `VERSION_CODE`), build, test on a TV, and update the prebuilt APK.
 
 Logs: `adb logcat -s cleartv`.
 

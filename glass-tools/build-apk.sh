@@ -4,21 +4,32 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"; need_jar
 KS=${CLEARTV_KEYSTORE:-$L/release.keystore}
 # The key password stays off the repository: CLEARTV_KEYPASS, or launcher/release.keypass (git-ignored).
-KP=${CLEARTV_KEYPASS:-$(tr -d '\r\n' < "$L/release.keypass" 2>/dev/null || true)}
+KP=${CLEARTV_KEYPASS:-}
+if [[ -z $KP && -f $L/release.keypass ]]; then
+  KP=$(tr -d '\r\n' < "$L/release.keypass")
+fi
+if [[ ! -f $KS ]]; then
+  cat >&2 <<EOF
+$KS not found. Without the original keystore you cannot update an already-installed APK in place.
+To build with your own signing key (one-time):
+  keytool -genkeypair -keystore "$KS" -alias home -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=clearTV home"
+Then set CLEARTV_KEYPASS (or put the password in launcher/release.keypass) and run this script again.
+EOF
+  exit 1
+fi
 [[ -n $KP ]] || { echo "Keystore password missing: set CLEARTV_KEYPASS or create launcher/release.keypass." >&2; exit 1; }
-[[ -f $KS ]] || { echo "$KS not found. Without this keystore you cannot update an already-installed APK in place." >&2; exit 1; }
 source "$L/version.env"
 B=$(mktemp -d); trap 'rm -rf "$B"' EXIT; mkdir -p "$B/gen" "$B/classes"
 aapt2 compile --dir "$L/res" -o "$B/res.zip"
-aapt2 link -I $FRAMEWORK --manifest "$L/AndroidManifest.xml" -A "$L/assets" "$B/res.zip" --min-sdk-version 28 \
+aapt2 link -I "$FRAMEWORK" --manifest "$L/AndroidManifest.xml" -A "$L/assets" "$B/res.zip" --min-sdk-version 28 \
   --target-sdk-version 28 --version-code "$VERSION_CODE" --version-name "$VERSION" --java "$B/gen" -o "$B/app.apk"
 find "$L/src" "$B/gen" -name '*.java' -printf '"%p"\n' > "$B/sources"
 "$J/javac" --release 8 -Xlint:all -Xlint:-options -Werror -encoding UTF-8 -classpath "$JAR" -d "$B/classes" @"$B/sources"
 "$J/jar" cf "$B/in.jar" -C "$B/classes" .
 # dx does not support Java 8 lambdas: ProGuard backports them to Java 7 bytecode without modifying anything else.
 cat > "$B/pg.txt" <<P
--injars $B/in.jar
--outjars $B/out.jar
+-injars "$B/in.jar"
+-outjars "$B/out.jar"
 -libraryjars "$JAR"
 -target 1.7
 -dontshrink

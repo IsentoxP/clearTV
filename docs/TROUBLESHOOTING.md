@@ -378,7 +378,7 @@ run `./scripts/all.sh`.
   BACK before moving to another control.
 - **The launcher's own folder is closed to adb too:** push `home.conf` and
   wallpapers to `/sdcard/Android/media/tv.cleartv.home/` instead (see
-  [launcher/README.md](../launcher/README.md#einstellungsdatei)).
+  [launcher/README.md](../launcher/README.md#settings-file-homeconf)).
 - **ADB is off after a reboot.** Some Fire OS 8 TVs disable ADB on every boot.
   Grant clearTV home the optional permission once so `Adb.java` turns it back on
   automatically:
