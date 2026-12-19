@@ -1,0 +1,82 @@
+package tv.cleartv.home;
+
+import android.content.Context;
+import android.graphics.Rect;
+import android.view.View;
+import android.widget.HorizontalScrollView;
+
+/**
+ * The dock's row: keeps the focused tile centred, except near either end, and glides there
+ * ({@link Glide}). {@link GlassPanel} aims its lens at where the tile will rest
+ * ({@link #settledScrollX}), so it never runs ahead onto the next tile.
+ */
+final class DockScroll extends HorizontalScrollView implements GlassPanel.Settling {
+    private final Rect rect = new Rect();
+    private final Glide glide;
+    private boolean self;
+
+    DockScroll(Context c) {
+        super(c);
+        glide = new Glide(this, new Glide.Mover() {
+            @Override
+            public int current() {
+                return getScrollX();
+            }
+
+            @Override
+            public void moveTo(int x) {
+                self = true;
+                DockScroll.super.scrollTo(x, getScrollY());
+                self = false;
+            }
+        });
+    }
+
+    @Override
+    public int settledScrollX() {
+        return glide.goal();
+    }
+
+    @Override
+    public int settledScrollY() {
+        return getScrollY();
+    }
+
+    /** HorizontalScrollView scrolls by itself only through this: never, the row glides itself. */
+    @Override
+    protected int computeScrollDeltaToGetChildRectOnScreen(Rect r) {
+        return 0;
+    }
+
+    @Override
+    public void requestChildFocus(View child, View focused) {
+        super.requestChildFocus(child, focused);
+        aimAt(focused, !isLaidOut());
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        super.onLayout(changed, l, t, r, b);
+        View f = findFocus();
+        if (f != null && f != this) aimAt(f, true);
+        else if (!glide.running()) glide.reset(Math.max(0, Math.min(range(), getScrollX())));
+    }
+
+    @Override
+    public void scrollTo(int x, int y) {
+        super.scrollTo(x, y);
+        if (!self) glide.reset(getScrollX()); // from outside, a reset to the start
+    }
+
+    private int range() {
+        if (getChildCount() == 0) return 0;
+        return Math.max(0, getChildAt(0).getWidth() - (getWidth() - getPaddingLeft() - getPaddingRight()));
+    }
+
+    private void aimAt(View focused, boolean now) {
+        if (getChildCount() == 0 || getWidth() == 0) return;
+        focused.getDrawingRect(rect);
+        offsetDescendantRectToMyCoords(focused, rect);
+        glide.to(Math.max(0, Math.min(range(), rect.centerX() - getWidth() / 2)), now);
+    }
+}

@@ -1,0 +1,152 @@
+# clearTV home
+
+A calm Fire TV home screen inspired by iOS “Liquid Glass”: your apps, HDMI inputs,
+a large glass clock, and the weather — nothing else.
+
+- **Around 1 MB.** Pure Java with standard Android Views and zero third-party libraries.
+  The frosted glass and refraction are computed on the CPU (`Glass.java`) because Android 11
+  does not expose GPU `RenderEffect` to apps.
+- **Network access only for weather**, and only once you configure a location
+  (`./scripts/weather.sh <lat> <lon>`), rounded to ~1 km, fetched from Open-Meteo while
+  the home screen is in the foreground.
+- **Three permissions:** `RECEIVE_BOOT_COMPLETED` (restarts personalDNSfilter if Android kills it),
+  `INTERNET` (weather), and optional `WRITE_SECURE_SETTINGS` (granted manually via `adb` only,
+  re-enables ADB after reboot). Verify with `aapt2 dump permissions cleartv-home.apk`.
+- **No ads, no recommendations, no accounts, no analytics, no update checks.**
+- Supports Fire OS 7 and 8; built and tested on Fire OS 8 (Android 11).
+
+## Installing
+
+```sh
+adb connect <tv-ip>:5555
+./launcher/install.sh --apk <path/to/cleartv-home.apk>   # or omit --apk for prebuilt/cleartv-home.apk
+```
+
+`install.sh` installs the APK, binds the HOME guard (`Guard`), sets `min_futurity=0`, and
+configures battery whitelist and autostart (`WRITE_SECURE_SETTINGS` stays opt-in via manual
+`adb shell pm grant`). Never update with raw `adb install -r`: it detaches the accessibility
+guard until `install.sh` rebinds it. To return to Amazon’s home screen: `./launcher/install.sh --undo`.
+
+## Controls
+
+| Remote | Action |
+|---|---|
+| OK | Launch app, switch input, or open the 4-day forecast on the weather row |
+| Hold OK or ☰ Menu | Move, Rename, Icon (with an icon pack), Hide, App info |
+| While moving | ◀ ▶ moves the tile, ▲ ▼ moves rows in Grid mode, any other key drops it |
+| Up | Weather row, then Options, Settings, and Protection status |
+| Back | Jump to the first tile |
+| With child lock on: hold ☰ Menu 3 s | Open Options |
+| Hold HOME | Amazon’s quick menu (unchanged) |
+
+The gear icon opens Fire TV Settings. The shield icon beside it stays green while the DNS filter
+is running. Once a day, `Watch` silently checks whether disabled packages are still off, whether
+the DNS filter is active, and whether ADB is enabled, surfacing a banner only if something needs
+attention. Once a week, the launcher exports `home-export.conf` as a local backup.
+
+## Options
+
+| Section | Option | Values (default in bold) |
+|---|---|---|
+| Design | Glass effect | **Full**, Simple |
+| | Accent color | **White**, Blue, Cyan, Green, Amber, Red, Pink, Violet, Changing (new color each day) |
+| | Tile size, Layout, Home position | Small/**Medium**/Large, **Rows**/Grid, Top/**Bottom** |
+| | App names | **On focus**, Always, Never |
+| | App tile style | **Original**, Afterglow (label inside tile, brand tint) |
+| | App logos | **Original**, Accent colour (white silhouette on accent tile) |
+| | Chip style | Text, **Icons** |
+| | Clock, Greeting, Weather | **System**/24-hour/12-hour; Greeting and Weather **Shown** |
+| | Screensaver | **Off**, 3, 5, 10 min: large clock, date, and weather centered on screen |
+| | Evening mode | **On**: subtle warm dim veil from 21:30 to 06:30 |
+| | Memory meter | **Hidden** |
+| Background | Background | **Built-in picture**, Black, Graphite, Midnight, Image file, Adaptive solid, Adaptive wallpaper tint, Aurora, Video file |
+| | Picture | **Nebula**, Ocean, Sunset, Forest, Graphite, Slate, Nebula in the accent, By time of day |
+| | Colours, Image dim, Wallpaper rotation | **Calm**/Vivid; dim control for image/scene/video/aurora modes; rotation and “Next wallpaper” for custom photos |
+| Apps | App order, All apps section, Icon pack, Library banner, Art mode | |
+| Inputs | Inputs row, Open inputs with, Show on startup, Switch to startup input after | |
+| More | Child lock, Reset order/names/hidden tiles, Export settings for adb pull, Open Amazon’s home screen | |
+
+**Slate** is generated procedurally on the TV with brightness adapting to time of day in the current accent hue.
+**Nebula in the accent** shifts the Nebula scene’s violet/pink hues onto the active accent ± 35° (`Nebula`), cached per accent.
+
+**Open inputs with:** *Automatic* delegates to the TV’s input app if exactly one non-Amazon app handles the input, otherwise opens clearTV’s own `TvView` screen (`Input`: video, brief label, “No signal”). *The TV’s app* and *clearTV home* force either behavior.
+
+**Child lock** hides Options and Settings and disables tile menus. It is not a PIN: holding HOME and hardware app buttons continue to work.
+
+## Settings File (`home.conf`)
+
+All settings live in `home.conf`. On Fire OS 8, ADB can only access the media folder:
+
+```
+/sdcard/Android/media/tv.cleartv.home/home.conf          # merged once on startup (only included keys)
+/sdcard/Android/media/tv.cleartv.home/home-export.conf   # manual or weekly export, never read back
+/sdcard/Android/media/tv.cleartv.home/wallpapers/        # custom wallpapers
+/sdcard/Android/media/tv.cleartv.home/art/               # Art mode: images and optional art.txt
+/sdcard/Android/media/tv.cleartv.home/library/           # Library banner: library.conf and artwork
+/sdcard/Android/media/tv.cleartv.home/background.mp4     # video wallpaper
+```
+
+An identical `home.conf` is not imported twice; add a unique key (such as `restore.at=<timestamp>`) to force a re-import. Back up and restore with `scripts/backup.sh` and `scripts/backup-restore.sh`.
+
+```ini
+accent=daily
+scene=nebel-akzent
+logos=accent
+screensaver=5
+weather.lat=51.51          # set by scripts/weather.sh, never committed
+apps.order=com.google.android.youtube.tv,com.amazon.firebat
+apps.hide=org.videolan.vlc
+name.<input-id>=PS5
+icon.<package>=<icon-pack>/<icon>
+```
+
+## Custom Wallpapers, Art Mode, Library & Icon Packs
+
+- **Wallpapers:** `./scripts/wallpaper.sh photo.jpg ...` (crops automatically if ImageMagick is installed and switches background to *Image file*). `rotate=daytime` picks images by filename: `morning`/`day`, `afternoon`/`evening`, `night`.
+- **Art Mode** (enable in Options, launches from top chip): place images in `art/`, plus an optional `art.txt` with `file<TAB>title<TAB>artist<TAB>date` per line. Advances every 5 minutes (every 3 minutes as Android screensaver); ◀ ▶ skips manually; title appears briefly on smoked glass. Renders at native 4K on 4K panels (`SurfaceView`). Set as system screensaver:
+  `adb shell settings put secure screensaver_components tv.cleartv.home/tv.cleartv.home.ArtDream`.
+- **Library banner:** wide showcase row above apps with curated titles via `scripts/library.sh <dir>` (`library.conf`: `image | title | package | uri`).
+- **Icon packs:** supports ADW/Nova-format packs (`org.adw.launcher.THEMES`). Pick a pack in Options; override individual apps via Hold OK › Icon. No code from the icon pack is executed — only its drawables are read.
+
+## How HOME Interception Works
+
+Fire OS protects Amazon’s stock launcher; `Guard` (an accessibility service listening only to window state changes) immediately covers Amazon’s home window and launches clearTV home via an alarm (`min_futurity=0`), sidestepping the 5-second background activity lockout. Pressing HOME from an app takes ~0.3 s to land on clearTV home. See [docs/HOW-IT-WORKS.md](../docs/HOW-IT-WORKS.md#5-the-home-screen) for details.
+
+## Building from Source
+
+Builds without the Android SDK using standard Ubuntu 24.04 packages (or WSL on Windows). Compiles against a patched API 23 `android.jar`, invoking newer APIs via reflection.
+
+```sh
+bash glass-tools/setup.sh        # one-time: aapt2, javac, proguard, dalvik-exchange, apksigner, android.jar
+bash glass-tools/build-apk.sh    # -> launcher/prebuilt/cleartv-home.apk
+```
+
+Signed with `launcher/release.keystore` (alias `home`), reading the password from `CLEARTV_KEYPASS` or `launcher/release.keypass` (both git-ignored). When releasing a new version, bump `VERSION` and `VERSION_CODE` in `version.env` (never decrease `VERSION_CODE`), build, test on a TV, and update the prebuilt APK.
+
+Logs: `adb logcat -s cleartv`.
+
+## Source Files
+
+| File | Responsibility |
+|---|---|
+| `Home.java` | Home screen: clock, rows, tile menu, move mode, evening veil, fade-in |
+| `Tile.java`, `AfterglowTile.java`, `BrandColors.java` | App tile; Afterglow style and brand tinting |
+| `Grid.java`, `GridGeometry.java` | Grid layout |
+| `Catalog.java`, `Item.java`, `Recent.java` | Installed apps and inputs, custom order, recents |
+| `Config.java`, `Text.java` | `home.conf`, option definitions, localized labels |
+| `Options.java`, `ListScroll.java`, `Sheet.java` | Options drawer, spring-gliding list, glass dialogs |
+| `Glass.java`, `GlassPanel.java`, `GlassText.java` | CPU glass refraction, focus lens panels, glass clock |
+| `DockScroll.java`, `Glide.java` | Gliding app dock (critically damped spring) |
+| `Walls.java`, `Slate.java`, `Nebula.java` | Background loader, procedural Slate, accent-tinted Nebula |
+| `Aurora.java`, `AuroraPalette.java`, `Backdrop.java`, `FocusColor.java` | Aurora backdrop, video wallpaper, adaptive tint |
+| `Logo.java` | Logo plates and monochrome white masks for accent-tinted app logos |
+| `Weather.java`, `WeatherView.java`, `Forecast.java` | Weather row, icons, 4-day forecast dialog |
+| `Saver.java`, `Meter.java` | Built-in screensaver, memory meter |
+| `Input.java` | Built-in HDMI input viewer (`TvView`) |
+| `IconPack.java`, `IconPicker.java`, `IconMatch.java` | ADW/Nova icon pack loader and picker |
+| `Hero.java`, `Library.java` | Library banner |
+| `ArtView.java`, `ArtScreen.java`, `ArtDream.java` | Art Mode activity and Android DreamService screensaver |
+| `Guard.java`, `OwnWindow.java`, `HomeRetry.java` | HOME button interception |
+| `Watch.java`, `Filter.java`, `Adb.java`, `BootReceiver.java` | Daily watchdog, DNS filter recovery, post-boot ADB restore, boot receiver |
+| `App.java`, `Ui.java` | Fonts, shared colors, dimensions |
+| `install.sh`, `version.env`, `prebuilt/` | Installer script, version metadata, prebuilt APK |

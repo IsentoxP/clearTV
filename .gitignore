@@ -1,0 +1,24 @@
+# Never commit: local measurements, backups, device details, signing keys
+
+# Measurement and test scripts, raw screenshots
+report/
+# Backups created by scripts/backup.sh (settings, wallpapers, package lists from your TV)
+backups/
+sicherung/
+# Answers from scripts/configure.sh
+cleartv.conf
+# Local notes and device details (TV IP, weather location, passwords)
+CLAUDE.md
+CLAUDE.local.md
+
+# Signing keystore and its password (glass-tools/build-apk.sh)
+*.keystore
+*.jks
+launcher/release.keypass
+
+# Build artifacts and old APKs
+glass-tools/out/
+launcher/build/
+
+*.log
+.DS_Store

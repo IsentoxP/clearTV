@@ -1,0 +1,5 @@
+# Hosts the DNS filter never blocks, even when a downloaded list carries them.
+# scripts/lib.sh compose_blocklist drops these lines before the list goes to the TV.
+#
+# clearTV home: weather under the clock (launcher/src/tv/cleartv/home/Weather.java).
+api.open-meteo.com

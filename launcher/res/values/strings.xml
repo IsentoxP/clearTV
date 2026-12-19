@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">clearTV</string>
+    <!-- Not translated: scripts/accessibility.sh finds the bound service by this label. -->
+    <string name="guard_label" translatable="false">clearTV home button</string>
+    <string name="guard_description">Sends the HOME button to the clearTV home screen instead of Amazon\'s. It reads no screen content.</string>
+
+    <!-- Home screen -->
+    <string name="options">Options</string>
+    <string name="art">Art</string>
+    <string name="settings">Settings</string>
+    <string name="row_apps">Apps</string>
+    <string name="row_inputs">Inputs</string>
+    <string name="row_all_apps">All apps</string>
+    <string name="row_pinned_apps">Pinned apps</string>
+    <string name="could_not_open">Could not open that</string>
+    <string name="tile_move">Move</string>
+    <string name="tile_rename">Rename</string>
+    <string name="tile_hide">Hide</string>
+    <string name="tile_pin">Pin</string>
+    <string name="tile_unpin">Unpin</string>
+    <string name="tile_icon">Icon</string>
+    <string name="tile_app_info">App info</string>
+    <string name="move_needs_order">App order is Recently used. Pick Your order in Options to move tiles.</string>
+    <string name="hidden_toast">Hidden. Bring it back from Options.</string>
+    <string name="unpinned_toast">Unpinned. Find it in All apps.</string>
+    <string name="rename_title">Rename</string>
+    <string name="save">Save</string>
+    <string name="original">Original</string>
+    <string name="cancel">Cancel</string>
+
+    <!-- Inputs -->
+    <string name="input_failed">Could not open input</string>
+    <string name="input_no_signal">No signal</string>
+
+    <!-- Memory meter -->
+    <string name="meter_title">Memory</string>
+    <string name="meter_free">%1$d MB free of %2$d MB</string>
+    <string name="meter_low">running low</string>
+
+
+    <!-- Options -->
+    <string name="next_wallpaper">Next wallpaper</string>
+    <string name="apps_on_home">Apps on home screen</string>
+    <string name="inputs_on_home">Inputs on home screen</string>
+    <string name="reset_layout">Reset order, names and hidden tiles</string>
+    <string name="export_settings">Export settings for adb pull</string>
+    <string name="export_done">Saved to %1$s</string>
+    <string name="export_failed">Could not write the copy</string>
+    <string name="open_amazon_home">Open Amazon\'s home screen</string>
+    <string name="done">Done</string>
+    <string name="reset_title">Reset the home screen layout?</string>
+    <string name="reset_message">Order, names, picked icons and hidden tiles go back to default. Colors and sizes stay.</string>
+    <string name="reset">Reset</string>
+    <string name="lock_on">Options and Settings are hidden on the home screen now. Hold ☰ Menu for %1$d seconds to come back here.</string>
+    <string name="about">Settings file: %1$s\nOne wallpaper: name it exactly wallpaper.jpg (or .png) and put it in that folder\nSeveral wallpapers: put them in %2$s/ with any names, and pick a rotation\nThen pick Background › Image file or Adaptive wallpaper tint. No permission is needed\nOn Fire OS 8 adb cannot reach that folder; use %3$s instead (Export settings puts a copy there)\nAdaptive wallpaper tint shows graphite until you add a wallpaper\nLibrary banner: put pictures and %4$s in %5$s/ in that folder\nIcon pack: install one, then pick it above; hold OK on a tile › Icon to pick one app\'s icon\nInternet only for the weather (Open-Meteo), once a place is set. No tracking, no ads, no accounts.</string>
+
+    <string name="icon_for">Icon for %1$s</string>
+    <string name="icon_filter">Filter by name</string>
+    <string name="icon_reading">Reading the icon pack…</string>
+    <string name="icon_automatic">Automatic</string>
+    <string name="icon_own">App\'s own picture</string>
+    <string name="icon_no_pack">No icon pack chosen. Pick one under Options › Icon pack.</string>
+    <string name="icon_count">%1$d icons</string>
+    <string name="icon_count_of">%1$d of %2$d icons</string>
+
+    <string name="library_watch">OK to watch</string>
+    <string name="library_more">◀ ▶ more</string>
+
+    <!-- Options rows: choice_<key> is the row, choice_<key>_<value> a value (- becomes _).
+         A row or value with no string here shows the English text in Config.java. -->
+    <string name="choice_accent">Accent color</string>
+    <string name="choice_accent_white">White</string>
+    <string name="choice_accent_blue">Blue</string>
+    <string name="choice_accent_cyan">Cyan</string>
+    <string name="choice_accent_green">Green</string>
+    <string name="choice_accent_amber">Amber</string>
+    <string name="choice_accent_red">Red</string>
+    <string name="choice_accent_pink">Pink</string>
+    <string name="choice_accent_violet">Violet</string>
+    <string name="choice_accent_daily">Changing</string>
+    <string name="choice_screensaver">Screensaver</string>
+    <string name="choice_screensaver_off">Off</string>
+    <string name="choice_screensaver_3">3 min</string>
+    <string name="choice_screensaver_5">5 min</string>
+    <string name="choice_screensaver_10">10 min</string>
+    <string name="choice_tiles">Tile size</string>
+    <string name="choice_tiles_small">Small</string>
+    <string name="choice_tiles_medium">Medium</string>
+    <string name="choice_tiles_large">Large</string>
+    <string name="choice_layout">Layout</string>
+    <string name="choice_layout_rows">Rows</string>
+    <string name="choice_layout_grid">Grid</string>
+    <string name="choice_position">Home position</string>
+    <string name="choice_position_top">Top</string>
+    <string name="choice_position_bottom">Bottom</string>
+    <string name="choice_order">App order</string>
+    <string name="choice_order_custom">Your order</string>
+    <string name="choice_order_recent">Recently used</string>
+    <string name="choice_labels">App names</string>
+    <string name="choice_labels_focus">On focus</string>
+    <string name="choice_labels_always">Always</string>
+    <string name="choice_labels_never">Never</string>
+    <string name="choice_clock">Clock</string>
+    <string name="choice_clock_auto">System</string>
+    <string name="choice_clock_24h">24-hour</string>
+    <string name="choice_clock_12h">12-hour</string>
+    <string name="choice_weather">Weather</string>
+    <string name="choice_weather_on">Shown</string>
+    <string name="choice_weather_off">Hidden</string>
+    <string name="weather_clear">Clear</string>
+    <string name="weather_mostly_clear">Mostly clear</string>
+    <string name="weather_partly">Partly cloudy</string>
+    <string name="weather_cloudy">Overcast</string>
+    <string name="weather_fog">Fog</string>
+    <string name="weather_drizzle">Drizzle</string>
+    <string name="weather_rain">Rain</string>
+    <string name="weather_showers">Showers</string>
+    <string name="weather_snow">Snow</string>
+    <string name="weather_storm">Thunderstorm</string>
+    <string name="choice_memory">Memory meter</string>
+    <string name="choice_memory_off">Hidden</string>
+    <string name="choice_memory_on">Shown</string>
+    <string name="choice_evening">Evening mode</string>
+    <string name="choice_evening_on">On</string>
+    <string name="choice_evening_off">Off</string>
+    <string name="choice_greeting">Greeting</string>
+    <string name="choice_greeting_on">Shown</string>
+    <string name="choice_greeting_off">Hidden</string>
+    <string name="greet_morning">Good morning</string>
+    <string name="greet_day">Good afternoon</string>
+    <string name="greet_evening">Good evening</string>
+    <string name="choice_inputs">Inputs row</string>
+    <string name="choice_inputs_on">Shown</string>
+    <string name="choice_inputs_off">Hidden</string>
+    <string name="choice_switch">Open inputs with</string>
+    <string name="choice_switch_auto">Automatic</string>
+    <string name="choice_switch_tv">The TV\'s app</string>
+    <string name="choice_switch_home">clearTV home</string>
+    <string name="choice_wake_input">Show on startup</string>
+    <string name="choice_wake_input_home">Home screen</string>
+    <string name="choice_idle_input">Switch to startup input after</string>
+    <string name="choice_idle_input_off">Off</string>
+    <string name="choice_idle_input_minutes">%1$s min</string>
+    <string name="choice_background">Background</string>
+    <string name="choice_background_black">Black</string>
+    <string name="choice_background_graphite">Graphite</string>
+    <string name="choice_background_midnight">Midnight</string>
+    <string name="choice_background_image">Image file</string>
+    <string name="choice_background_adaptive">Adaptive solid</string>
+    <string name="choice_background_adaptive_tint">Adaptive wallpaper tint</string>
+    <string name="choice_background_aurora">Aurora</string>
+    <string name="choice_background_video">Video file</string>
+    <string name="choice_dim">Image dim</string>
+    <string name="choice_tone">Colours</string>
+    <string name="choice_tone_calm">Calm</string>
+    <string name="choice_tone_vivid">Vivid</string>
+    <string name="choice_rotate">Wallpaper rotation</string>
+    <string name="choice_rotate_off">Off</string>
+    <string name="choice_rotate_visit">Every return home</string>
+    <string name="choice_rotate_hourly">Every hour</string>
+    <string name="choice_rotate_daily">Every day</string>
+    <string name="choice_rotate_daytime">By time of day</string>
+    <string name="choice_lock">Child lock</string>
+    <string name="choice_lock_off">Off</string>
+    <string name="choice_lock_on">On</string>
+    <string name="choice_tile_style">App tile style</string>
+    <string name="choice_tile_style_original">Original</string>
+    <string name="choice_tile_style_afterglow">Afterglow</string>
+    <string name="choice_logos">App logos</string>
+    <string name="choice_logos_original">Original</string>
+    <string name="choice_logos_accent">Accent colour</string>
+    <string name="choice_chips">Chip style</string>
+    <string name="choice_chips_text">Text</string>
+    <string name="choice_chips_icons">Icons</string>
+    <string name="choice_all_apps">All apps section</string>
+    <string name="choice_all_apps_off">Hidden</string>
+    <string name="choice_all_apps_on">Shown</string>
+    <string name="choice_icon_pack">Icon pack</string>
+    <string name="icon_pack_off">Off</string>
+    <string name="icon_pack_none">None installed</string>
+    <string name="choice_library">Library banner</string>
+    <string name="choice_library_on">Shown</string>
+    <string name="choice_library_off">Hidden</string>
+    <string name="choice_art">Art mode</string>
+    <string name="choice_art_off">Off</string>
+    <string name="choice_art_on">On</string>
+
+    <!-- Glass design -->
+    <string name="group_design">Design</string>
+    <string name="group_background">Background</string>
+    <string name="group_apps">Apps</string>
+    <string name="group_more">More</string>
+    <string name="choice_glass">Glass effect</string>
+    <string name="choice_glass_full">Full</string>
+    <string name="choice_glass_simple">Simple</string>
+    <string name="choice_background_scene">Built-in picture</string>
+    <string name="choice_scene">Picture</string>
+    <string name="choice_scene_nebel">Nebula</string>
+    <string name="choice_scene_ozean">Ocean</string>
+    <string name="choice_scene_abendrot">Sunset</string>
+    <string name="choice_scene_wald">Forest</string>
+    <string name="choice_scene_graphit">Graphite</string>
+    <string name="choice_scene_schiefer">Slate</string>
+    <string name="choice_scene_nebel_akzent">Nebula in the accent</string>
+    <string name="choice_scene_auto">By time of day</string>
+    <string name="forecast_title">Weather</string>
+    <string name="forecast_today">Today</string>
+    <string name="forecast_tomorrow">Tomorrow</string>
+    <string name="forecast_rain">%1$d%% rain</string>
+    <string name="shield">Protection</string>
+    <string name="shield_filter_on">DNS filter: running</string>
+    <string name="shield_filter_off">DNS filter: not running</string>
+    <string name="shield_filter_none">DNS filter: not installed</string>
+    <string name="shield_apps_off">Amazon apps switched off: %1$d, all still off</string>
+    <string name="shield_apps_back">Switched on again: %1$s</string>
+    <string name="shield_adb_on">ADB: on</string>
+    <string name="shield_adb_off">ADB: off</string>
+    <string name="shield_checked">Last checked: %1$s</string>
+    <string name="shield_never">Not checked yet</string>
+    <string name="shield_check">Check now</string>
+    <string name="shield_accept">Leave them on, stop reporting</string>
+    <string name="shield_close">Close</string>
+    <string name="hint_back">Amazon switched %1$d apps back on: %2$s</string>
+    <string name="hint_back_one">Amazon switched an app back on: %1$s</string>
+    <string name="hint_filter">The DNS filter is not running</string>
+    <string name="hint_adb">ADB is off</string>
+</resources>

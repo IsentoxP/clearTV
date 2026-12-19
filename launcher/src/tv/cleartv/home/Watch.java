@@ -1,0 +1,250 @@
+package tv.cleartv.home;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.util.Log;
+
+import java.net.NetworkInterface;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Enumeration;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * The watch against Amazon's updates: once a day and a few minutes after each boot it looks,
+ * quietly, whether the apps that were switched off are still off, whether the DNS filter's
+ * tunnel is up and whether ADB is on. It changes nothing itself (disabling stays with
+ * debloat.sh); it only remembers what it found, and the home screen shows a small hint
+ * ({@link Home}) and the shield chip's colour.
+ *
+ * <p>Which apps should be off: the first check takes every app that is disabled then, and each
+ * later one adds the ones disabled since. "Leave it" in the shield's sheet forgets an app that
+ * was switched on again on purpose. No permission is needed: the package states are readable to
+ * every app below target 30, the tunnel is a network interface, and adb_enabled a global setting.
+ */
+final class Watch {
+    static final String ACTION = "tv.cleartv.home.WATCH";
+    private static final String FILTER = "dnsfilter.android";
+    private static final int ANY = PackageManager.MATCH_DISABLED_COMPONENTS;
+    private static final long DAY_MS = 24 * 3600_000L;
+    /** After a boot: Amazon's services settle for about 80 s, Adb.java looks again at 180 s. */
+    private static final long AFTER_BOOT_MS = 4 * 60_000L;
+    /** A filter that is down gets woken and this long to come up before it counts as down. */
+    private static final long VPN_GRACE_MS = 90_000L;
+
+    /** What a check found. */
+    static final class State {
+        final List<String> back; // apps that should be off and are on, as labels
+        final List<String> backPkgs;
+        final int off;           // apps that should be off and are
+        final boolean vpn, filter, adb;
+        final long at;
+
+        State(List<String> back, List<String> backPkgs, int off, boolean filter, boolean vpn, boolean adb, long at) {
+            this.back = back;
+            this.backPkgs = backPkgs;
+            this.off = off;
+            this.filter = filter;
+            this.vpn = vpn;
+            this.adb = adb;
+            this.at = at;
+        }
+
+        boolean fine() {
+            return back.isEmpty() && (!filter || vpn) && adb;
+        }
+    }
+
+    private static final Object LOCK = new Object();
+    private static volatile boolean running;
+
+    private Watch() {}
+
+    private static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences("watch", Context.MODE_PRIVATE);
+    }
+
+    /** The last result, or null before the first check. */
+    static State last(Context c) {
+        SharedPreferences p = prefs(c);
+        long at = p.getLong("at", 0);
+        if (at == 0) return null;
+        return new State(split(p.getString("back", "")), split(p.getString("backPkgs", "")),
+                p.getInt("off", 0), p.getBoolean("filter", false), p.getBoolean("vpn", true),
+                p.getBoolean("adb", true), at);
+    }
+
+    private static List<String> split(String s) {
+        List<String> out = new ArrayList<>();
+        for (String x : s.split("\n")) if (!x.isEmpty()) out.add(x);
+        return out;
+    }
+
+    /** After a boot: one check a few minutes later, when Amazon's services and ADB have settled. */
+    static void afterBoot(Context c) {
+        PendingIntent pi = PendingIntent.getBroadcast(c, 1,
+                new Intent(ACTION).setClass(c, BootReceiver.class), PendingIntent.FLAG_UPDATE_CURRENT);
+        AlarmManager alarms = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        alarms.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + AFTER_BOOT_MS, pi);
+    }
+
+    /**
+     * From the filter's 15-minute alarm and the home screen coming to the front: a check when the
+     * last one is a day old, or {@link #AGAIN_MS} old while it found something wrong, so the
+     * hint goes away soon after the problem was fixed (debloat.sh, a reboot).
+     */
+    static void daily(Context c) {
+        SharedPreferences p = prefs(c);
+        long at = p.getLong("at", 0), now = System.currentTimeMillis();
+        State last = last(c);
+        long every = last != null && !last.fine() ? AGAIN_MS : DAY_MS;
+        if (at == 0 || now - at >= every || at > now) run(c);
+        weekly(c, p, now);
+    }
+
+    private static final long WEEK_MS = 7 * DAY_MS;
+
+    /**
+     * Once a week the settings go into home-export.conf in the media folder by themselves, with
+     * the date in its first lines, for scripts/backup.sh to fetch: a backup never misses more
+     * than a week of changes, even when nobody pressed Options › Export settings.
+     */
+    private static void weekly(Context c, SharedPreferences p, long now) {
+        long at = p.getLong("export.at", 0);
+        if (at != 0 && now - at < WEEK_MS && at <= now) return;
+        java.io.File copy = Config.get(c).export();
+        Log.i("cleartv", "watch: weekly export " + (copy == null ? "failed" : copy.getPath()));
+        if (copy != null) p.edit().putLong("export.at", now).apply();
+    }
+
+    private static final long AGAIN_MS = 5 * 60_000L;
+
+    /** Checks off the UI thread; the home screen hears about it when it is done. */
+    static void run(Context c) {
+        Context app = c.getApplicationContext();
+        if (running) return;
+        running = true;
+        new Thread(() -> {
+            try {
+                State s = check(app, true);
+                Log.i("cleartv", "watch: back=" + s.backPkgs + " off=" + s.off + " vpn=" + s.vpn
+                        + " filter=" + s.filter + " adb=" + s.adb);
+                new Handler(Looper.getMainLooper()).post(Home::watched);
+            } catch (RuntimeException e) {
+                Log.w("cleartv", "watch", e);
+            } finally {
+                running = false;
+            }
+        }, "watch").start();
+    }
+
+    /** Blocks (up to {@link #VPN_GRACE_MS} when the filter is down): not on the UI thread. */
+    static State check(Context c, boolean wait) {
+        synchronized (LOCK) {
+            PackageManager pm = c.getPackageManager();
+            SharedPreferences p = prefs(c);
+            Set<String> expected = new HashSet<>(p.getStringSet("expected", Collections.<String>emptySet()));
+            List<ApplicationInfo> apps = pm.getInstalledApplications(ANY);
+            Set<String> installed = new HashSet<>();
+            for (ApplicationInfo a : apps) {
+                installed.add(a.packageName);
+                if (disabled(pm, a.packageName)) expected.add(a.packageName); // newly switched off
+            }
+            expected.retainAll(installed); // an app that is gone is no longer watched
+            List<String> back = new ArrayList<>(), backPkgs = new ArrayList<>();
+            int off = 0;
+            for (String pkg : expected) {
+                if (disabled(pm, pkg)) {
+                    off++;
+                } else {
+                    backPkgs.add(pkg);
+                    back.add(label(pm, pkg));
+                }
+            }
+            Collections.sort(back, String.CASE_INSENSITIVE_ORDER);
+            boolean filter = installed.contains(FILTER) && !disabled(pm, FILTER);
+            boolean vpn = !filter || tunnel();
+            if (filter && !vpn && wait) {
+                Filter.wake(c);
+                SystemClock.sleep(VPN_GRACE_MS);
+                vpn = tunnel();
+            }
+            if (Adb.allowed(c)) Adb.keep(c);
+            boolean adb = Settings.Global.getInt(c.getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1;
+            long at = System.currentTimeMillis();
+            p.edit().putStringSet("expected", expected)
+                    .putString("back", android.text.TextUtils.join("\n", back))
+                    .putString("backPkgs", android.text.TextUtils.join("\n", backPkgs))
+                    .putInt("off", off).putBoolean("filter", filter).putBoolean("vpn", vpn)
+                    .putBoolean("adb", adb).putLong("at", at).apply();
+            return new State(back, backPkgs, off, filter, vpn, adb, at);
+        }
+    }
+
+    /** "Leave it": the apps switched on again stay on and are no longer reported. */
+    static void accept(Context c) {
+        synchronized (LOCK) {
+            SharedPreferences p = prefs(c);
+            Set<String> expected = new HashSet<>(p.getStringSet("expected", Collections.<String>emptySet()));
+            expected.removeAll(split(p.getString("backPkgs", "")));
+            p.edit().putStringSet("expected", expected).putString("back", "").putString("backPkgs", "").apply();
+        }
+    }
+
+    private static boolean disabled(PackageManager pm, String pkg) {
+        try {
+            int s = pm.getApplicationEnabledSetting(pkg);
+            return s == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                    || s == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private static String label(PackageManager pm, String pkg) {
+        try {
+            CharSequence l = pm.getApplicationLabel(pm.getApplicationInfo(pkg, ANY));
+            return l == null || l.length() == 0 ? pkg : l.toString();
+        } catch (PackageManager.NameNotFoundException e) {
+            return pkg;
+        }
+    }
+
+    /**
+     * Whether the filter's tunnel is up: a tunN interface that is up. personalDNSfilter is the
+     * only VPN app on this TV; another VPN app would count as well (verify.sh tells them apart).
+     * Cheap (no network traffic), but still not for the UI thread.
+     */
+    static boolean tunnel() {
+        try {
+            Enumeration<NetworkInterface> all = NetworkInterface.getNetworkInterfaces();
+            while (all != null && all.hasMoreElements()) {
+                NetworkInterface n = all.nextElement();
+                if (n.getName().startsWith("tun") && n.isUp()) return true;
+            }
+        } catch (java.net.SocketException | RuntimeException e) {
+            Log.w("cleartv", "watch: interfaces", e);
+        }
+        return false;
+    }
+
+    /** Whether the filter is installed and on, without waiting: for the shield's colour. */
+    static boolean filterInstalled(Context c) {
+        try {
+            return c.getPackageManager().getApplicationInfo(FILTER, 0).enabled;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+}
