@@ -15,7 +15,7 @@ Paired with reversible system debloat and on-device DNS filtering — no root re
   <img src="https://img.shields.io/badge/Tested-Android%2011%20%C2%B7%201080p-486370?style=flat-square&labelColor=182725" alt="Tested Android 11 · 1080p">
   <img src="https://img.shields.io/badge/Root-Not%20required-2e7d5b?style=flat-square&labelColor=182725" alt="Root not required">
   <img src="https://img.shields.io/badge/App-~1%20MB%20%C2%B7%20Pure%20Java-395254?style=flat-square&labelColor=182725" alt="App ~1 MB · Pure Java">
-  <img src="https://img.shields.io/badge/License-MIT-2d596b?style=flat-square&labelColor=182725" alt="MIT License">
+  <img src="https://img.shields.io/badge/License-GPL--3.0-2d596b?style=flat-square&labelColor=182725" alt="GPL-3.0 License">
 </p>
 
 <p>
@@ -296,14 +296,15 @@ Run `./scripts/verify.sh` first — every `FAIL` line points straight to the cau
 
 ## Credits
 
-clearTV builds on the no-root Fire TV debloat, DNS filtering, and launcher architecture pioneered by **[dumbTV](https://github.com/humblemuzzu/dumbtv)** (MIT). On top of that foundation, clearTV reimagines the launcher with a CPU-rendered Liquid Glass interface, spring-physics navigation, accent-tinted monochrome app logos, daily rotating accents and scenes, Open-Meteo weather with a 4-day forecast, a calm screensaver, evening mode, automatic post-boot ADB recovery, a daily watchdog, and local backup/restore tooling.
+clearTV builds on the no-root Fire TV debloat, DNS filtering, and launcher architecture pioneered by **[dumbTV](https://github.com/humblemuzzu/dumbtv)** (MIT; original copyright notice preserved in [NOTICE](NOTICE)). On top of that foundation, clearTV reimagines the launcher with a CPU-rendered Liquid Glass interface, spring-physics navigation, accent-tinted monochrome app logos, daily rotating accents and scenes, Open-Meteo weather with a 4-day forecast, a calm screensaver, evening mode, automatic post-boot ADB recovery, a daily watchdog, and local backup/restore tooling.
 
 <div align="center">
 
 <br>
 
 <sub>
-  Released under the <a href="LICENSE">MIT License</a> &nbsp;·&nbsp;
+  Released under the <a href="LICENSE">GPL-3.0 License</a> &nbsp;·&nbsp;
+  Third-party &amp; MIT notices in <a href="NOTICE">NOTICE</a> &nbsp;·&nbsp;
   <b>Inter</b> font under <a href="launcher/assets/fonts/OFL.txt">SIL OFL</a> &nbsp;·&nbsp;
   Weather data by <a href="https://open-meteo.com">Open-Meteo</a> (CC BY 4.0)
 </sub>
