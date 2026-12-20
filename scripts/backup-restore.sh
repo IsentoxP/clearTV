@@ -48,7 +48,7 @@ if [[ -f $FROM/disabled-packages.txt ]] && confirm "Disable the packages that we
   while read -r p; do
     [[ -z $p ]] && continue
     grep -qxF "$p" <<<"$never_list" && { printf '  %-46s SKIP (never-disable list)\n' "$p"; continue; }
-    printf '%s\n' "$enabled" | grep -qx "$p" || continue
+    printf '%s\n' "$enabled" | grep -qxF -- "$p" || continue
     out=$(acmd pm disable-user --user 0 "$p" | tr -d '\r' | tail -1)
     printf '  %-46s %s\n' "$p" "${out:-disabled}"
     n=$((n+1))

@@ -69,11 +69,15 @@ step "snapshot before anything changes"
 if [[ $DRY_RUN == 0 ]]; then
   # Only the first run counts: later runs would snapshot the already-tightened
   # values and destroy the originals restore.sh needs.
-  if [[ -f $REPORT/settings-before-secure.txt ]]; then
+  if [[ -s $REPORT/settings-before-secure.txt && -s $REPORT/settings-before-global.txt ]]; then
     note "settings snapshot already exists, keeping the original"
   else
-    dev 'settings list secure' > "$REPORT/settings-before-secure.txt" 2>/dev/null || true
-    dev 'settings list global' > "$REPORT/settings-before-global.txt" 2>/dev/null || true
+    tmp_sec="$REPORT/settings-before-secure.txt.tmp"
+    tmp_glb="$REPORT/settings-before-global.txt.tmp"
+    dev 'settings list secure' > "$tmp_sec" 2>/dev/null || true
+    dev 'settings list global' > "$tmp_glb" 2>/dev/null || true
+    if [[ -s $tmp_sec ]]; then mv "$tmp_sec" "$REPORT/settings-before-secure.txt"; else rm -f "$tmp_sec"; fi
+    if [[ -s $tmp_glb ]]; then mv "$tmp_glb" "$REPORT/settings-before-global.txt"; else rm -f "$tmp_glb"; fi
     note "saved to ${REPORT#$ROOT/}/ (git-ignored) so restore.sh can put the exact values back"
   fi
 else

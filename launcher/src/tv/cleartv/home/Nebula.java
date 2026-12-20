@@ -16,13 +16,16 @@ final class Nebula {
 
     /** Recolours ARGB pixels in place. */
     static void tint(int[] px, int accent) {
-        float centre = Slate.hue((accent >> 16 & 0xFF) / 255f, (accent >> 8 & 0xFF) / 255f, (accent & 0xFF) / 255f);
+        float ar = (accent >> 16 & 0xFF) / 255f, ag = (accent >> 8 & 0xFF) / 255f, ab = (accent & 0xFF) / 255f;
+        float amax = Math.max(ar, Math.max(ag, ab)), amin = Math.min(ar, Math.min(ag, ab));
+        boolean grey = amax == 0 || (amax - amin) / amax < 0.10f;
+        float centre = Slate.hue(ar, ag, ab);
         for (int i = 0; i < px.length; i++) {
             int p = px[i];
             int r = p >> 16 & 0xFF, g = p >> 8 & 0xFF, b = p & 0xFF;
             int max = Math.max(r, Math.max(g, b)), min = Math.min(r, Math.min(g, b));
             if (max == 0) continue;
-            float d = max - min, sat = d / max * SAT, v = max / 255f;
+            float d = max - min, sat = grey ? 0f : d / max * SAT, v = max / 255f;
             float hue = 0;
             if (d > 0) {
                 float h = max == r ? (g - b) / d : max == g ? (b - r) / d + 2 : (r - g) / d + 4;

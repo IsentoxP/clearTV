@@ -101,7 +101,7 @@ confirmation_shown() {
 
 tap_allow() {
   local ui re='resource-id="com\.android\.backupconfirm:id/button_allow"[^>]*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]"'
-  ui=$(dev 'uiautomator dump /sdcard/cleartv-ui.xml >/dev/null 2>&1; cat /sdcard/cleartv-ui.xml; rm -f /sdcard/cleartv-ui.xml')
+  ui=$(dev 'rm -f /sdcard/cleartv-ui.xml; uiautomator dump /sdcard/cleartv-ui.xml >/dev/null 2>&1 && cat /sdcard/cleartv-ui.xml; rm -f /sdcard/cleartv-ui.xml')
   [[ $ui =~ $re ]] || return 1
   dev input tap $(( (BASH_REMATCH[1] + BASH_REMATCH[3]) / 2 )) $(( (BASH_REMATCH[2] + BASH_REMATCH[4]) / 2 )) >/dev/null 2>&1
 }

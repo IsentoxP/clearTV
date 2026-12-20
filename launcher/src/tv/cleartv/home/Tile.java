@@ -54,6 +54,7 @@ final class Tile extends View implements GlassPanel.Target {
     private final boolean themed;
     private final Paint monoCard = new Paint(), monoFocus = new Paint();
     private final Paint monoPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final int monoInk, monoFocusInk;
     private final RectF monoBox = new RectF();
     private CharSequence underText;
     private int filledWith = 1;
@@ -75,11 +76,17 @@ final class Tile extends View implements GlassPanel.Target {
         themed = app && afterglow == null && "accent".equals(Config.get(c).get(Config.LOGOS));
         if (themed) {
             // The accent, deepened so a white logo reads on it; the focused card a little lighter.
-            monoCard.setShader(new LinearGradient(0, 0, 0, cardH, AuroraPalette.mix(accent, 0xFF000000, 0.30f),
+            int cardTop = AuroraPalette.mix(accent, 0xFF000000, 0.30f);
+            int focusTop = AuroraPalette.mix(accent, 0xFF000000, 0.10f);
+            monoCard.setShader(new LinearGradient(0, 0, 0, cardH, cardTop,
                     AuroraPalette.mix(accent, 0xFF000000, 0.52f), Shader.TileMode.CLAMP));
-            monoFocus.setShader(new LinearGradient(0, 0, 0, cardH, AuroraPalette.mix(accent, 0xFF000000, 0.10f),
+            monoFocus.setShader(new LinearGradient(0, 0, 0, cardH, focusTop,
                     AuroraPalette.mix(accent, 0xFF000000, 0.34f), Shader.TileMode.CLAMP));
-            monoPaint.setColor(Ui.ink(AuroraPalette.mix(accent, 0xFF000000, 0.30f)));
+            monoInk = Ui.ink(cardTop);
+            monoFocusInk = Ui.ink(AuroraPalette.mix(accent, 0xFF000000, 0.22f));
+            monoPaint.setColor(monoInk);
+        } else {
+            monoInk = monoFocusInk = Ui.TEXT;
         }
         labelAlways = "always".equals(labels);
         labelOnFocus = "focus".equals(labels);
@@ -211,6 +218,7 @@ final class Tile extends View implements GlassPanel.Target {
         else drawInput(canvas);
         if (moving) {
             float half = stroke / 2;
+            ring.setColor(!app && isFocused() ? Ui.ink(accent) : accent);
             ring.setPathEffect(new DashPathEffect(new float[] {stroke * 4, stroke * 2.5f}, 0));
             canvas.drawRoundRect(half, half, cardW - half, cardH - half, radius - half, radius - half, ring);
             drawArrows(canvas);
@@ -273,9 +281,11 @@ final class Tile extends View implements GlassPanel.Target {
         icon.draw(canvas);
     }
 
-    /** App logos › Accent colour: the card in the accent, the logo's mask on it in white. */
+    /** App logos › Accent colour: the card in the accent, the logo's mask on it in white (or black on white). */
     private void drawMono(Canvas canvas, Bitmap mono) {
-        canvas.drawRect(card, isFocused() ? monoFocus : monoCard);
+        boolean focused = isFocused();
+        canvas.drawRect(card, focused ? monoFocus : monoCard);
+        monoPaint.setColor(focused ? monoFocusInk : monoInk);
         if (item.monoSquare) {
             float size = cardH * 0.66f;
             monoBox.set((cardW - size) / 2, (cardH - size) / 2, (cardW + size) / 2, (cardH + size) / 2);
@@ -286,7 +296,7 @@ final class Tile extends View implements GlassPanel.Target {
     }
 
     private void drawInput(Canvas canvas) {
-        boolean on = isFocused() && !moving;
+        boolean on = isFocused();
         int ink = on ? Ui.ink(accent) : Ui.TEXT;
         boolean connected = item.state == TvInputManager.INPUT_STATE_CONNECTED;
         float density = getResources().getDisplayMetrics().density;
@@ -336,7 +346,7 @@ final class Tile extends View implements GlassPanel.Target {
 
     private void drawArrows(Canvas canvas) {
         float h = Math.max(cardH / 6f, Ui.dp(getContext(), 9)), w = h * 0.7f, mid = cardH / 2f, pad = h * 0.8f;
-        inner.setColor(Ui.TEXT);
+        inner.setColor(!app && isFocused() ? Ui.ink(accent) : Ui.TEXT);
         inner.setStyle(Paint.Style.FILL);
         shape.reset();
         shape.moveTo(pad, mid);

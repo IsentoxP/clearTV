@@ -72,7 +72,7 @@ final class WeatherView extends LinearLayout {
         super.onFocusChanged(has, direction, previous);
         if (has) {
             int accent = Config.get(getContext()).accent();
-            GradientDrawable ring = Ui.round(0x1FFFFFFF, getHeight() / 2f);
+            GradientDrawable ring = Ui.round(0x1FFFFFFF, Ui.dp(getContext(), 999));
             ring.setStroke(Ui.dp(getContext(), 2), (accent & 0x00FFFFFF) | 0xCC000000);
             setBackground(ring);
         } else {

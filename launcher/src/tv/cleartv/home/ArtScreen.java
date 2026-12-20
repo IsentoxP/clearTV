@@ -20,6 +20,12 @@ public final class ArtScreen extends Activity {
     }
 
     @Override
+    protected void onStop() {
+        super.onStop();
+        if (!isFinishing()) finish();
+    }
+
+    @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (ArtView.passesThrough(keyCode)) return super.onKeyDown(keyCode, event);
         if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) art.step(-1);

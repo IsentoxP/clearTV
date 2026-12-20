@@ -63,9 +63,10 @@ final class Glide {
         goal = at;
     }
 
-    private void stop() {
+    void stop() {
         on = false;
         speed = 0;
+        view.removeCallbacks(frame);
     }
 
     private void step() {

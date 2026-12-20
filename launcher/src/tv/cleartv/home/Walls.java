@@ -56,28 +56,32 @@ final class Walls {
     /** Slow: off the UI thread. Null when the picture cannot be read. */
     Bitmap load(Context c) {
         DisplayMetrics m = c.getResources().getDisplayMetrics();
-        Bitmap b;
-        if (file != null) {
-            b = decode(file, m.widthPixels, m.heightPixels);
-        } else if (slate) {
-            int w = m.widthPixels, h = m.heightPixels;
-            b = Bitmap.createBitmap(Slate.paint(w, h, level, accent), w, h, Bitmap.Config.ARGB_8888);
-        } else {
-            String name = nebula ? "nebel" : scene;
-            int id = c.getResources().getIdentifier("scene_" + name, "drawable", c.getPackageName());
-            BitmapFactory.Options o = new BitmapFactory.Options();
-            o.inScaled = false;
-            o.inMutable = nebula;
-            b = id == 0 ? null : BitmapFactory.decodeResource(c.getResources(), id, o);
-            if (b != null && nebula) {
-                int w = b.getWidth(), h = b.getHeight();
-                int[] px = new int[w * h];
-                b.getPixels(px, 0, w, 0, 0, w, h);
-                Nebula.tint(px, accent);
-                b.setPixels(px, 0, w, 0, 0, w, h);
+        try {
+            Bitmap b;
+            if (file != null) {
+                b = decode(file, m.widthPixels, m.heightPixels);
+            } else if (slate) {
+                int w = m.widthPixels, h = m.heightPixels;
+                b = Bitmap.createBitmap(Slate.paint(w, h, level, accent), w, h, Bitmap.Config.ARGB_8888);
+            } else {
+                String name = nebula ? "nebel" : scene;
+                int id = c.getResources().getIdentifier("scene_" + name, "drawable", c.getPackageName());
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inScaled = false;
+                o.inMutable = nebula;
+                b = id == 0 ? null : BitmapFactory.decodeResource(c.getResources(), id, o);
+                if (b != null && nebula) {
+                    int w = b.getWidth(), h = b.getHeight();
+                    int[] px = new int[w * h];
+                    b.getPixels(px, 0, w, 0, 0, w, h);
+                    Nebula.tint(px, accent);
+                    b.setPixels(px, 0, w, 0, 0, w, h);
+                }
             }
+            return calm ? calm(b) : b;
+        } catch (OutOfMemoryError e) {
+            return null;
         }
-        return calm ? calm(b) : b;
     }
 
     /** Slow: off the UI thread. */
@@ -99,23 +103,36 @@ final class Walls {
 
     private static Bitmap calm(Bitmap b) {
         if (b == null) return null;
-        Bitmap out = Bitmap.createBitmap(b.getWidth(), b.getHeight(), Bitmap.Config.ARGB_8888);
-        Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
-        p.setColorFilter(new ColorMatrixColorFilter(calming()));
-        new Canvas(out).drawBitmap(b, 0, 0, p);
-        b.recycle();
-        return out;
+        try {
+            Bitmap out = Bitmap.createBitmap(b.getWidth(), b.getHeight(), Bitmap.Config.ARGB_8888);
+            Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
+            p.setColorFilter(new ColorMatrixColorFilter(calming()));
+            new Canvas(out).drawBitmap(b, 0, 0, p);
+            b.recycle();
+            return out;
+        } catch (OutOfMemoryError e) {
+            return b;
+        }
     }
 
     private static Bitmap decode(File f, int w, int h) {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(f.getPath(), o);
+        if (o.outWidth <= 0 || o.outHeight <= 0) return null;
+        int maxDim = Math.max(4096, Math.max(w, h) * 2);
+        long maxPixels = (long) Math.max(w, 1920) * Math.max(h, 1080) * 2L;
         o.inSampleSize = 1;
-        while (o.outWidth / (o.inSampleSize * 2) >= w && o.outHeight / (o.inSampleSize * 2) >= h) {
+        while ((o.outWidth / (o.inSampleSize * 2) >= w && o.outHeight / (o.inSampleSize * 2) >= h)
+                || o.outWidth / o.inSampleSize > maxDim || o.outHeight / o.inSampleSize > maxDim
+                || (long) (o.outWidth / o.inSampleSize) * (o.outHeight / o.inSampleSize) > maxPixels) {
             o.inSampleSize *= 2;
         }
         o.inJustDecodeBounds = false;
-        return BitmapFactory.decodeFile(f.getPath(), o);
+        try {
+            return BitmapFactory.decodeFile(f.getPath(), o);
+        } catch (OutOfMemoryError e) {
+            return null;
+        }
     }
 }

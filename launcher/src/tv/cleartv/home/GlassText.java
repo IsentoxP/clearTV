@@ -12,33 +12,39 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.text.Layout;
 import android.text.Spanned;
+import android.text.TextPaint;
 import android.text.style.CharacterStyle;
+import android.text.style.RelativeSizeSpan;
 import android.view.ViewTreeObserver;
 import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Text cut out of frosted glass: the letters show the wallpaper behind them, blurred and
  * brightened, with a line of light along their top edges and a soft shadow underneath. Used for
- * the large clock. The glass is computed once per minute (or when the wallpaper or the place
- * changes), from the same {@link Glass.Source} as the docks.
+ * the large clock (both 24-hour and 12-hour with small AM/PM) and the weather temperature. The
+ * glass is computed once per minute (or when the wallpaper or the place changes), from the same
+ * {@link Glass.Source} as the docks.
  *
- * <p>Falls back to plain text without a source (a plain background, Glass effect › Simple) and
- * for styled text (the small AM/PM of the 12-hour clock).
+ * <p>Falls back to plain text without a source (a plain background, Glass effect › Simple).
  */
 final class GlassText extends TextView implements ViewTreeObserver.OnPreDrawListener {
     private final float density;
     private final Path path = new Path(), empty = new Path();
-    private final RectF bounds = new RectF();
+    private final RectF bounds = new RectF(), runBounds = new RectF();
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint shade = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint runPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Matrix matrix = new Matrix();
     private final int[] at = new int[2];
-    private boolean glass = true;
+    private boolean glass = true, drawnGlass;
     private Bitmap frosted;
     private int[] px = new int[0];
     private String seenText;
-    private int seenGeneration = -1, seenX, seenY;
+    private int seenGeneration = -1, seenX, seenY, seenWinX, seenWinY;
     private float seenSize;
 
     GlassText(Context c) {
@@ -70,12 +76,20 @@ final class GlassText extends TextView implements ViewTreeObserver.OnPreDrawList
         super.onDetachedFromWindow();
     }
 
-    /** A new wallpaper changes the glass without touching this view. */
+    /** A new wallpaper, mode change or move changes the glass without touching this view. */
     @Override
     public boolean onPreDraw() {
+        if (!isShown()) return true;
+        boolean wantGlass = !plain();
+        if (drawnGlass != wantGlass) {
+            invalidate();
+            return true;
+        }
         // Plain text has no glass to bring up to date: asking for a frame here would ask again
         // in that frame, for ever.
-        if (glass && seenGeneration != Glass.generation && isShown() && !plain()) {
+        if (!wantGlass) return true;
+        getLocationInWindow(at);
+        if (seenGeneration != Glass.generation || at[0] != seenWinX || at[1] != seenWinY) {
             invalidate();
         }
         return true;
@@ -84,35 +98,79 @@ final class GlassText extends TextView implements ViewTreeObserver.OnPreDrawList
     private boolean plain() {
         CharSequence t = getText();
         Layout layout = getLayout();
-        return !glass || Glass.source() == null || layout == null || layout.getLineCount() != 1
-                || t.length() == 0
-                // Only styling counts: an editable buffer always carries TextView's own watchers.
-                || t instanceof Spanned && ((Spanned) t).getSpans(0, t.length(), CharacterStyle.class).length > 0;
+        if (!glass || Glass.source() == null || layout == null || layout.getLineCount() != 1
+                || t.length() == 0 || t.toString().trim().isEmpty()) {
+            return true;
+        }
+        // RelativeSizeSpan (12-hour AM/PM) is rendered as frosted glass; any other CharacterStyle
+        // falls back to plain text.
+        if (t instanceof Spanned) {
+            CharacterStyle[] styles = ((Spanned) t).getSpans(0, t.length(), CharacterStyle.class);
+            for (CharacterStyle s : styles) {
+                if (!(s instanceof RelativeSizeSpan)) return true;
+            }
+        }
+        return false;
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         if (plain()) {
+            drawnGlass = false;
+            seenGeneration = Glass.generation;
             super.onDraw(canvas);
             return;
         }
         Layout layout = getLayout();
-        String text = getText().toString();
+        CharSequence raw = getText();
+        String text = raw.toString();
         float x = getCompoundPaddingLeft() + layout.getLineLeft(0);
         float y = getExtendedPaddingTop() + layout.getLineBaseline(0);
-        Paint paint = getPaint();
+        TextPaint paint = getPaint();
         path.reset();
-        paint.getTextPath(text, 0, text.length(), x, y, path);
-        // Variable fonts overlap their contours (the bar of a 4 crosses its stem): merged, the
-        // edge light runs only around the outside.
-        path.op(empty, Path.Op.UNION);
+        List<Path> runs = new ArrayList<>(2);
+        List<Float> scales = new ArrayList<>(2);
+        if (raw instanceof Spanned
+                && ((Spanned) raw).getSpans(0, raw.length(), RelativeSizeSpan.class).length > 0) {
+            Spanned sp = (Spanned) raw;
+            int len = raw.length();
+            float curX = x;
+            for (int i = 0; i < len; ) {
+                int next = sp.nextSpanTransition(i, len, RelativeSizeSpan.class);
+                float scale = 1f;
+                for (RelativeSizeSpan rs : sp.getSpans(i, next, RelativeSizeSpan.class)) {
+                    scale *= rs.getSizeChange();
+                }
+                runPaint.set(paint);
+                if (scale != 1f) runPaint.setTextSize(paint.getTextSize() * scale);
+                Path rp = new Path();
+                runPaint.getTextPath(text, i, next, curX, y, rp);
+                // Variable fonts overlap their contours (the bar of a 4 crosses its stem): merged,
+                // the edge light runs only around the outside.
+                rp.op(empty, Path.Op.UNION);
+                path.addPath(rp);
+                runs.add(rp);
+                scales.add(scale);
+                curX += runPaint.measureText(text, i, next);
+                i = next;
+            }
+        } else {
+            paint.getTextPath(text, 0, text.length(), x, y, path);
+            path.op(empty, Path.Op.UNION);
+            runs.add(path);
+            scales.add(1f);
+        }
         path.computeBounds(bounds, true);
+        getLocationInWindow(at);
+        seenWinX = at[0];
+        seenWinY = at[1];
+        drawnGlass = true;
         if (bounds.width() < 2 || bounds.height() < 2) {
+            seenGeneration = Glass.generation;
             super.onDraw(canvas);
             return;
         }
-        getLocationInWindow(at);
-        frost(text, paint.getTextSize());
+        frost(text + (runs.size() > 1 ? ":s" : ""), paint.getTextSize());
 
         // A soft shadow: the letters seem to float a little above the picture.
         float drop = 3 * density;
@@ -133,12 +191,19 @@ final class GlassText extends TextView implements ViewTreeObserver.OnPreDrawList
         fill.setShader(shader);
         canvas.drawPath(path, fill);
 
-        // Light along the top edges, a fainter one along the bottom: a rounded, thick glass.
-        rim.setStrokeWidth(1.3f * density);
-        rim.setShader(new LinearGradient(0, bounds.top, 0, bounds.bottom,
-                new int[] {0xD9FFFFFF, 0x33FFFFFF, 0x14FFFFFF, 0x66FFFFFF},
-                new float[] {0f, 0.35f, 0.7f, 1f}, Shader.TileMode.CLAMP));
-        canvas.drawPath(path, rim);
+        // Light along the top edges, a fainter one along the bottom: per run so a smaller AM/PM
+        // suffix gets its own specular top highlight too.
+        for (int i = 0; i < runs.size(); i++) {
+            Path rp = runs.get(i);
+            rp.computeBounds(runBounds, true);
+            if (runBounds.width() < 1 || runBounds.height() < 1) continue;
+            float scale = scales.get(i);
+            rim.setStrokeWidth(1.3f * density * Math.max(0.65f, Math.min(1f, scale)));
+            rim.setShader(new LinearGradient(0, runBounds.top, 0, runBounds.bottom,
+                    new int[] {0xD9FFFFFF, 0x33FFFFFF, 0x14FFFFFF, 0x66FFFFFF},
+                    new float[] {0f, 0.35f, 0.7f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawPath(rp, rim);
+        }
     }
 
     /** The picture under the letters, frosted and lit; computed again only when something moved. */

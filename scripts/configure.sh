@@ -109,20 +109,27 @@ for r in $EXTRA; do
 done
 
 # Not asked: an advanced switch for one filter problem (docs/TROUBLESHOOTING.md). Keep a set value.
-FILTER_AUTOSTART=$([[ -f $CONF ]] && sed -n 's/^FILTER_AUTOSTART=//p' "$CONF" | tail -1)
+read_conf_key() {
+  [[ -f $CONF ]] || return 0
+  tr -d '\r' < "$CONF" | sed -n "s/^$1=//p" | tail -1 | sed 's/#.*//; s/^[[:space:]]*//; s/[[:space:]]*$//; s/^["'"'"']//; s/["'"'"']$//'
+}
+FILTER_AUTOSTART=$(read_conf_key FILTER_AUTOSTART)
 FILTER_AUTOSTART=${FILTER_AUTOSTART:-1}
-FILTER_ALWAYS_ON=$([[ -f $CONF ]] && sed -n 's/^FILTER_ALWAYS_ON=//p' "$CONF" | tail -1)
+FILTER_ALWAYS_ON=$(read_conf_key FILTER_ALWAYS_ON)
 FILTER_ALWAYS_ON=${FILTER_ALWAYS_ON:-1}
 # Not asked. Resolver IPs for names the local list does not cover. Empty keeps the router.
 if [[ $DNS_UPSTREAM_SET == 1 ]]; then
   DNS_UPSTREAM=$DNS_UPSTREAM_ARG
 elif [[ -f $CONF ]]; then
-  DNS_UPSTREAM=$(sed -n 's/^DNS_UPSTREAM=//p' "$CONF" | tail -1 | tr -d '"')
+  DNS_UPSTREAM=$(read_conf_key DNS_UPSTREAM)
 else
   DNS_UPSTREAM=""
 fi
 DNS_UPSTREAM=$(printf '%s\n' "$DNS_UPSTREAM" | awk '{$1=$1; print}')
 fallback_dns >/dev/null || exit 1
+for v in PRIME ALEXA LAUNCHER DNSFILTER SYSTEM_DNS YOUTUBE FILTER_AUTOSTART FILTER_ALWAYS_ON; do
+  case ${!v} in 0|1) ;; *) die "$v must be 0 or 1" ;; esac
+done
 
 if [[ $DRY_RUN == 1 ]]; then
   step "would write $CONF"
@@ -133,7 +140,8 @@ if [[ $DRY_RUN == 1 ]]; then
   exit 0
 fi
 
-cat > "$CONF" <<EOF_CONF
+CONF_TMP="$CONF.tmp.$$"
+cat > "$CONF_TMP" <<EOF_CONF
 # Written by scripts/configure.sh. Git-ignored; it describes this household, not the repo.
 REMOVE_EXTRA="$EXTRA"
 KEEP_APPS="$KEEP"
@@ -148,12 +156,13 @@ FILTER_ALWAYS_ON=$FILTER_ALWAYS_ON
 DNS_UPSTREAM="$DNS_UPSTREAM"
 EOF_CONF
 
-# Prove the file before anyone sources it.
+# Prove the file before replacing the existing config.
 # shellcheck disable=SC1090
-source "$CONF"
+source "$CONF_TMP" || { rm -f "$CONF_TMP"; exit 1; }
 for v in PRIME ALEXA LAUNCHER DNSFILTER SYSTEM_DNS YOUTUBE FILTER_AUTOSTART FILTER_ALWAYS_ON; do
-  case ${!v} in 0|1) ;; *) die "$v must be 0 or 1 in $CONF" ;; esac
+  case ${!v} in 0|1) ;; *) rm -f "$CONF_TMP"; die "$v must be 0 or 1 in $CONF" ;; esac
 done
+mv "$CONF_TMP" "$CONF"
 
 step "saved"
 note "${CONF#$ROOT/}"

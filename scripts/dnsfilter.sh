@@ -187,9 +187,11 @@ restore_into_app() {
   cp "$WORK/dld_cnt.txt" "$data/FILTERHOSTS.TXT.DLD_CNT"
   : > "$data/IDX_OUTDATED"
   # Without VERSION.TXT the app takes the files for an upgrade and merges its defaults back
-  # in, its list downloads included.
-  printf '%s' "$APK_VERSION" > "$data/VERSION.TXT"
-  app_data_archive "$WORK/appdata.ab" "$PKG" "$APK_VERSION" "$SDK" \
+  # in, its list downloads included. Match the installed version if newer than our pinned APK.
+  local ver=$APK_VERSION
+  [[ -n ${have:-} && $have -gt $APK_VERSION ]] && ver=$have
+  printf '%s' "$ver" > "$data/VERSION.TXT"
+  app_data_archive "$WORK/appdata.ab" "$PKG" "$ver" "$SDK" \
     "$(list_of "$DATA/personaldnsfilter-signer.txt")" "$data" PersonalDNSFilter || return 1
   # With the filter's VPN up, the restore broke off part-way (an I/O error on the restore
   # stream, or a quiet stop after a few files); with the app stopped first it went through.

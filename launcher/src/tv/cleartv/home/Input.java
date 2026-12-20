@@ -13,6 +13,7 @@ import android.media.tv.TvView;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.TextUtils;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -51,6 +52,7 @@ public final class Input extends Activity {
     /** The glass the name sits on: it shows and fades with the name. */
     private View nameBox, statusBox;
     private String id;
+    private boolean started;
     private final Runnable hideName = () -> nameBox.animate().alpha(0f).setDuration(250)
             .withEndAction(() -> nameBox.setVisibility(View.GONE)).start();
     private final Runnable noSignal = () -> status(getString(NO_SIGNAL));
@@ -58,25 +60,33 @@ public final class Input extends Activity {
     private final TvView.TvInputCallback watch = new TvView.TvInputCallback() {
         @Override
         public void onConnectionFailed(String inputId) {
-            status(getString(FAILED));
+            if (started) status(getString(FAILED));
         }
 
         @Override
         public void onDisconnected(String inputId) {
-            status(getString(FAILED));
+            if (started) status(getString(FAILED));
         }
 
         @Override
         public void onVideoAvailable(String inputId) {
-            status(null);
+            if (started) status(null);
         }
 
         @Override
         public void onVideoUnavailable(String inputId, int reason) {
+            if (!started) return;
             // Tuning and buffering are on the way to a picture; everything else means none is coming.
             boolean pending = reason == TvInputManager.VIDEO_UNAVAILABLE_REASON_TUNING
                     || reason == TvInputManager.VIDEO_UNAVAILABLE_REASON_BUFFERING;
-            if (!pending) status(getString(NO_SIGNAL));
+            if (!pending) {
+                status(getString(NO_SIGNAL));
+            } else {
+                // Signal lost mid-playback: let the TV sleep again and show No signal if tuning hangs.
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                ui.removeCallbacks(noSignal);
+                ui.postDelayed(noSignal, SIGNAL_MS);
+            }
         }
     };
 
@@ -204,15 +214,23 @@ public final class Input extends Activity {
     @SuppressWarnings("deprecation") // the AudioFocusRequest replacement is Android 8+, the build targets API 23
     protected void onStart() {
         super.onStart();
+        started = true;
+        statusBox.setVisibility(View.GONE);
         showName();
-        if (view == null || id == null) {
+        if (view == null || TextUtils.isEmpty(id)) {
             status(getString(FAILED));
             return;
         }
         ((AudioManager) getSystemService(Context.AUDIO_SERVICE))
                 .requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
         view.setStreamVolume(1f);
-        view.tune(id, TvContract.buildChannelUriForPassthroughInput(id));
+        try {
+            view.tune(id, TvContract.buildChannelUriForPassthroughInput(id));
+        } catch (RuntimeException e) {
+            Log.w("cleartv", "input tune " + id, e);
+            status(getString(FAILED));
+            return;
+        }
         view.requestFocus();
         // Most input services report why there is no picture; this covers one that stays silent.
         ui.postDelayed(noSignal, SIGNAL_MS);
@@ -222,6 +240,7 @@ public final class Input extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     protected void onStop() {
+        started = false;
         ui.removeCallbacksAndMessages(null);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (view != null) {
@@ -229,6 +248,12 @@ public final class Input extends Activity {
             ((AudioManager) getSystemService(Context.AUDIO_SERVICE)).abandonAudioFocus(focus);
         }
         super.onStop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (view != null) view.setCallback(null);
+        super.onDestroy();
     }
 
     /** BACK leaves; Menu or Info shows the input's name again. Other keys go to the input. */

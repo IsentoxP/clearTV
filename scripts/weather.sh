@@ -50,6 +50,7 @@ trap 'rm -rf "$WORK"' EXIT
 {
   echo "weather.lat=$LAT"
   echo "weather.lon=$LON"
+  echo "weather.place="
   echo "weather.at=$(date +%s)"
 } > "$WORK/home.conf"
 dev "mkdir -p $DIR" >/dev/null 2>&1

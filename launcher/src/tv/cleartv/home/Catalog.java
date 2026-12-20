@@ -126,7 +126,7 @@ final class Catalog {
         try (InputStream in = r.openRawResource(id, tv)) {
             Bitmap b = BitmapFactory.decodeStream(in, null, o);
             return b == null ? null : new BitmapDrawable(r, b);
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException | OutOfMemoryError e) {
             return null;
         }
     }
@@ -138,11 +138,15 @@ final class Catalog {
             try {
                 Drawable d = decodeRes(pm.getResourcesForApplication(ai.applicationInfo), res, 480, 270);
                 if (d != null) return d;
-            } catch (PackageManager.NameNotFoundException | RuntimeException ignored) {
+            } catch (PackageManager.NameNotFoundException | RuntimeException | OutOfMemoryError ignored) {
                 // fall through to the system's choice
             }
         }
-        return ai.loadBanner(pm);
+        try {
+            return ai.loadBanner(pm);
+        } catch (RuntimeException | OutOfMemoryError e) {
+            return null;
+        }
     }
 
     private static Drawable cap(Resources r, Drawable d, int max) {
@@ -166,18 +170,24 @@ final class Catalog {
         if (res != 0) {
             try {
                 Resources r = c.getPackageManager().getResourcesForApplication(ai.applicationInfo);
-                Drawable d = r.getDrawableForDensity(res, DisplayMetrics.DENSITY_XXXHIGH, null);
+                Drawable d = decodeRes(r, res, 256, 256);
+                if (d == null) d = r.getDrawableForDensity(res, DisplayMetrics.DENSITY_XXXHIGH, null);
                 if (d != null) return cap(r, d, 256);
-            } catch (PackageManager.NameNotFoundException | Resources.NotFoundException e) {
+            } catch (PackageManager.NameNotFoundException | RuntimeException | OutOfMemoryError e) {
                 // fall through to the system's choice
             }
         }
-        return cap(c.getResources(), ai.loadIcon(c.getPackageManager()), 256);
+        try {
+            return cap(c.getResources(), ai.loadIcon(c.getPackageManager()), 256);
+        } catch (RuntimeException | OutOfMemoryError e) {
+            return null;
+        }
     }
 
     /** TV banners are 16:9; anything clearly wider than tall is drawn across the whole tile. */
     static boolean isWide(Drawable d) {
-        return d.getIntrinsicWidth() * 3 > d.getIntrinsicHeight() * 4;
+        int w = d.getIntrinsicWidth(), h = d.getIntrinsicHeight();
+        return w > 0 && h > 0 && w * 3 > h * 4;
     }
 
     /**
@@ -189,13 +199,21 @@ final class Catalog {
     static List<Item> inputs(Context c, TvInputManager tv) {
         List<Item> out = new ArrayList<>();
         if (tv == null) return out;
+        List<TvInputInfo> list;
+        try {
+            list = tv.getTvInputList();
+        } catch (RuntimeException e) {
+            return out;
+        }
+        if (list == null) return out;
         List<Item> other = new ArrayList<>();
         Item live = null;
-        for (TvInputInfo in : tv.getTvInputList()) {
+        for (TvInputInfo in : list) {
             if (live == null && isTuner(in) && !in.isHidden(c)) live = liveTv(c, in.getId());
             if (!in.isPassthroughInput() || in.isHidden(c)) continue;
             CharSequence label = in.loadCustomLabel(c);
             if (TextUtils.isEmpty(label)) label = in.loadLabel(c);
+            if (TextUtils.isEmpty(label)) label = in.getId();
             Intent view = new Intent(Intent.ACTION_VIEW,
                     TvContract.buildChannelUriForPassthroughInput(in.getId()));
             Item it = new Item(in.getId(), label, view);

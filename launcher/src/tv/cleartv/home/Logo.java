@@ -310,8 +310,13 @@ final class Logo {
     }
 
     private static Bitmap alpha(int[] level, int w, int h) {
+        boolean any = false;
         int[] argb = new int[level.length];
-        for (int i = 0; i < level.length; i++) argb[i] = level[i] << 24 | 0xFFFFFF;
+        for (int i = 0; i < level.length; i++) {
+            if (level[i] > 0) any = true;
+            argb[i] = level[i] << 24 | 0xFFFFFF;
+        }
+        if (!any) return null;
         Bitmap full = Bitmap.createBitmap(argb, w, h, Bitmap.Config.ARGB_8888);
         Bitmap a = full.extractAlpha();
         full.recycle();

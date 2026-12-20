@@ -31,5 +31,12 @@ run "$DIR/lockdown.sh"  || exit 1
 run "$DIR/dnsfilter.sh" || exit 1
 run "$DIR/launcher.sh"  || exit 1
 if [[ ${YOUTUBE:-0} == 1 ]]; then run "$DIR/youtube.sh" || exit 1; fi
-for a in ${FLAGS[@]+"${FLAGS[@]}"}; do [[ $a == --dry-run ]] && exit 0; done
+for a in ${FLAGS[@]+"${FLAGS[@]}"}; do
+  case $a in
+    --dry-run) exit 0 ;;
+    --no-reboot)
+      printf '\n  skipped verify.sh (--no-reboot): reboot the TV, then run ./scripts/verify.sh\n' >&2
+      exit 0 ;;
+  esac
+done
 "$DIR/verify.sh"

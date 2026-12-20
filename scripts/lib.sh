@@ -85,7 +85,7 @@ check_keep_list() {
   known="$known $(list_of "$(fos protected.txt)" | awk '{print $1}')"
   known="$known $(list_of "$(fos user-apps.txt)" | awk '{print $1}') $REMOVE_EXTRA"
   for k in $KEEP_APPS; do
-    printf '%s\n' "$known" | tr ' ' '\n' | grep -qx "$k" ||
+    printf '%s\n' "$known" | tr ' ' '\n' | grep -qxF -- "$k" ||
       die "keep list entry '$k' matches nothing in the removal lists (typo?)"
   done
 }
@@ -105,7 +105,7 @@ dev_ok() {
   local out rc=0
   out=$(dev "$@") || rc=$?
   if [[ $rc != 0 ]] || printf '%s\n' "$out" | grep -qiE "^error: (device|closed|no devices)|device '[^']*' not found"; then
-    [[ $("$ADB" -s "$SERIAL" get-state 2>/dev/null) == device ]] || return 2
+    [[ $("$ADB" -s "$SERIAL" get-state 2>/dev/null | tr -d '\r') == device ]] || return 2
   fi
   printf '%s\n' "$out"
   return $rc
@@ -141,7 +141,7 @@ need_device() {
   "$ADB" start-server >/dev/null 2>&1
   if [[ -z $SERIAL ]]; then
     local found count
-    found=$("$ADB" devices | awk 'NR>1 && $2=="device" {print $1}')
+    found=$("$ADB" devices | tr -d '\r' | awk 'NR>1 && $2=="device" {print $1}')
     [[ -z $found ]] && die "no adb device. Enable ADB debugging on the TV, then: adb connect <tv-ip>:5555"
     count=$(printf '%s\n' "$found" | wc -l | tr -d ' ')
     [[ $count -gt 1 ]] && die "several devices attached; set ADB_SERIAL to the one you mean: $(printf '%s' "$found" | tr '\n' ' ')"
@@ -303,7 +303,7 @@ is_system() {
   local out rc=0
   out=$(dev_ok "pm list packages -s") || rc=$?
   [[ $rc == 2 ]] && die "device $SERIAL stopped responding — reconnect and re-run"
-  tr -d '\r' <<<"$out" | grep -qx "package:$1"
+  tr -d '\r' <<<"$out" | grep -qxF -- "package:$1"
 }
 
 reboot_wait() {
@@ -320,10 +320,12 @@ reboot_wait() {
   for i in $(seq 1 30); do
     # Some Fire OS 8 TVs come back with ADB debugging switched off: the address answers and
     # refuses port 5555 (#191, #192). Switching it off and on lets this wait carry on.
-    case $("$ADB" connect "$SERIAL" 2>&1) in
-      *refused*) refused=$((refused+1)) ;;
-      *) refused=0 ;;
-    esac
+    if [[ $SERIAL == *:* ]]; then
+      case $("$ADB" connect "$SERIAL" 2>&1) in
+        *refused*) refused=$((refused+1)) ;;
+        *) refused=0 ;;
+      esac
+    fi
     if [[ $refused -ge 6 && $told == 0 ]]; then
       note "the TV refuses adb. If it shows its home screen, ADB debugging switched itself off:"
       note "turn it off and on in Developer Options and allow this computer; this keeps waiting"
@@ -372,7 +374,7 @@ ask_reboot() {
 adb_reconnect() {
   local i
   for i in $(seq 1 12); do
-    [[ $("$ADB" -s "$SERIAL" get-state 2>/dev/null) == device && $(dev1 echo ok) == ok ]] && return 0
+    [[ $("$ADB" -s "$SERIAL" get-state 2>/dev/null | tr -d '\r') == device && $(dev1 echo ok) == ok ]] && return 0
     if [[ $SERIAL == *:* ]]; then
       "$ADB" disconnect "$SERIAL" >/dev/null 2>&1
       "$ADB" connect "$SERIAL" >/dev/null 2>&1
@@ -391,4 +393,4 @@ list_of() { sed 's/#.*//; s/[[:space:]]*$//' "$1" | awk 'NF'; }
 fetch() { curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors --connect-timeout 20 -o "$1" "$2"; }
 # Compare on the first field: list entries carry trailing spaces after comments
 # are stripped, and an exact match would silently fail to protect anything.
-protected_by_policy() { list_of "$(fos never-disable.txt)" | awk '{print $1}' | grep -qx "$1"; }
+protected_by_policy() { list_of "$(fos never-disable.txt)" | awk '{print $1}' | grep -qxF -- "$1"; }

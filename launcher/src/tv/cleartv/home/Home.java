@@ -106,8 +106,9 @@ public final class Home extends Activity {
     /** Fade the page in at the next resume: after the start and after the TV wakes. */
     private boolean fadePending = true;
     private WeatherView weather;
-    /** The last weather answer, the last failed fetch (wall clock) and whether one is running. UI thread. */
+    /** The last weather answer, the place URL it belongs to, last failure, and busy flag. UI thread. */
     private Weather.Now weatherNow;
+    private String weatherUrl;
     private long weatherFailedAt;
     private boolean weatherBusy;
     /** Network only: a slow or missing network must not hold up the icons on {@link #io}. */
@@ -147,6 +148,10 @@ public final class Home extends Activity {
                 loadIconPacks();
                 if (artState.contains(changed)) {
                     for (Item it : apps.all) it.artRequested = false;
+                } else {
+                    for (Item it : apps.all) {
+                        if (it.id.equals(changed)) it.artRequested = false;
+                    }
                 }
             }
             loadApps(changed);
@@ -339,7 +344,7 @@ public final class Home extends Activity {
     /** What the tiles' art depends on besides the apps themselves. */
     private String artState() {
         return cfg.get(IconPack.KEY, IconPack.OFF) + "|" + cfg.joined(IconPack.CHOSEN)
-                + "|" + cfg.get(Config.LOGOS);
+                + "|" + cfg.get(Config.LOGOS) + "|" + cfg.get(Config.TILE_STYLE);
     }
 
     /** Loads one tile's art: the settings are read here, on the UI thread; run it on io. */
@@ -382,8 +387,8 @@ public final class Home extends Activity {
         inFront = true;
         Guard.arrived(this);
         Filter.wake(this);
-        Watch.daily(this);
         cfg.refresh();
+        Watch.daily(this);
         cfg.visited();
         if (cfg.version() != applied) apply();
         else background();
@@ -408,7 +413,7 @@ public final class Home extends Activity {
         current.hideSaver();
         current.fadePending = true;
         current.fadeIn();
-        current.wakeInput();
+        if (!current.wakeInput()) current.scheduleIdle();
     }
 
     /**
@@ -478,6 +483,7 @@ public final class Home extends Activity {
     private void showSaver() {
         if (!resumed || saver.showing() || saverMs() <= 0 || Sheet.anyOpen()) return;
         saverText();
+        scrollView.animate().cancel();
         scrollView.setAlpha(0f); // keeps the focus where it was, draws nothing
         saver.show();
     }
@@ -485,11 +491,12 @@ public final class Home extends Activity {
     private void hideSaver() {
         if (!saver.showing()) return;
         saver.hide();
+        scrollView.animate().cancel();
         scrollView.setAlpha(1f);
     }
 
     private void saverText() {
-        saver.clock.setText(clock.getText().toString());
+        saver.clock.setText(clock.getText());
         saver.date.setText(date.getText());
         Weather.Now w = "on".equals(cfg.get(Config.WEATHER))
                 && Weather.url(cfg.get(Weather.LAT, null), cfg.get(Weather.LON, null)) != null ? weatherNow : null;
@@ -539,6 +546,7 @@ public final class Home extends Activity {
         if (current == this) current = null;
         ui.removeCallbacks(idle);
         ui.removeCallbacks(saverOn);
+        saverKey = -1;
         hideSaver();
         hero.stop();
         aurora.stop();
@@ -551,6 +559,7 @@ public final class Home extends Activity {
 
     @Override
     protected void onDestroy() {
+        Sheet.closeFor(this);
         unregisterReceiver(packages);
         if (tv != null) tv.unregisterCallback(inputWatch);
         io.shutdownNow();
@@ -581,6 +590,7 @@ public final class Home extends Activity {
         super.onNewIntent(intent);
         // HOME comes back here: a menu left open would catch the next keys.
         Sheet.closeAll();
+        saverKey = -1;
         hideSaver();
         if (moving != null) stopMoving();
         if (resumed) focusFirst();
@@ -605,8 +615,13 @@ public final class Home extends Activity {
             return true;
         }
         if (moving == null) return super.dispatchKeyEvent(e);
+        int code = e.getKeyCode();
+        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN
+                || code == KeyEvent.KEYCODE_VOLUME_MUTE) {
+            return super.dispatchKeyEvent(e);
+        }
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
-            switch (e.getKeyCode()) {
+            switch (code) {
                 case KeyEvent.KEYCODE_DPAD_LEFT:
                     shift(-1);
                     break;
@@ -641,9 +656,11 @@ public final class Home extends Activity {
             return true;
         }
         if (code == KeyEvent.KEYCODE_MENU) {
-            View f = getCurrentFocus();
-            if (f instanceof Tile) menu((Tile) f);
-            else startActivity(new Intent(this, Options.class));
+            if (e.getRepeatCount() == 0) {
+                View f = getCurrentFocus();
+                if (f instanceof Tile) menu((Tile) f);
+                else startActivity(new Intent(this, Options.class));
+            }
             return true;
         }
         return super.onKeyDown(code, e);
@@ -802,7 +819,7 @@ public final class Home extends Activity {
                     for (TextView c : chips) if (c.getVisibility() == View.VISIBLE) return c;
                 }
                 if (focused == hero && direction != View.FOCUS_DOWN) return focused;
-                if (direction == View.FOCUS_DOWN && chips.contains(focused) && heroShown()) {
+                if (direction == View.FOCUS_DOWN && (chips.contains(focused) || focused == weather) && heroShown()) {
                     return hero;
                 }
                 if (direction == View.FOCUS_DOWN && (chips.contains(focused) || focused == hero || focused == weather)) {
@@ -835,12 +852,6 @@ public final class Home extends Activity {
                         if (edge) return focused;
                     }
 
-                    // Up from the first line of the apps row goes to the library banner.
-                    if (direction == View.FOCUS_UP && Catalog.APPS.equals(tile.kind)
-                            && heroShown() && !(grid && aboveInGrid(parent, tile))) {
-                        return hero;
-                    }
-
                     // Stay in a grid until its last/first line. Crossing a section restores
                     // that section's own last tile, even if the same app is also pinned above.
                     if (direction == View.FOCUS_DOWN) {
@@ -852,6 +863,7 @@ public final class Home extends Activity {
                     if (direction == View.FOCUS_UP && !(grid && aboveInGrid(parent, tile))) {
                         View above = adjacentTile(tile.kind, -1, focused);
                         if (above != null) return above;
+                        if (heroShown()) return hero;
                         if (locked()) return focused;
                     }
                 }
@@ -908,7 +920,8 @@ public final class Home extends Activity {
         weather.setOnFocusChangeListener((v, has) -> {
             if (has) focusBackground(null);
         });
-        weatherNow = Weather.load(this);
+        weatherUrl = Weather.url(cfg.get(Weather.LAT, null), cfg.get(Weather.LON, null));
+        weatherNow = Weather.load(this, weatherUrl);
         meter = new Meter(this);
         meter.setWords(getString(R.string.meter_title), getString(R.string.meter_free),
                 getString(R.string.meter_low));
@@ -970,6 +983,10 @@ public final class Home extends Activity {
         allApps.setVisible(false);
         inputs = new Row(Catalog.INPUTS, getString(R.string.row_inputs), column);
         saver = new Saver(this);
+        saver.onDismiss(() -> {
+            hideSaver();
+            if (resumed) scheduleIdle();
+        });
         root.addView(saver, new FrameLayout.LayoutParams(MATCH, MATCH));
         night = new View(this);
         night.setVisibility(View.GONE);
@@ -1124,7 +1141,7 @@ public final class Home extends Activity {
     private void chipLook(TextView c, boolean focused) {
         if (!iconChips()) {
             c.setText(c.getContentDescription());
-            c.setCompoundDrawablePadding(0);
+            c.setCompoundDrawablePadding(c == shieldChip ? dp(8) : 0);
             c.setPadding(dp(17), dp(10), dp(17), dp(10));
             return;
         }
@@ -1317,8 +1334,7 @@ public final class Home extends Activity {
             }
             if (it.id.equals(keep)) restore = index;
             index++;
-            if (Catalog.isApp(row.kind) && (!it.artRequested
-                    || "afterglow".equals(cfg.get(Config.TILE_STYLE)) && it.icon == null)) loadArt(it);
+            if (Catalog.isApp(row.kind) && !it.artRequested) loadArt(it);
         }
         row.setVisible(!shown.isEmpty());
         adjustAppRowPosition();
@@ -1674,8 +1690,15 @@ public final class Home extends Activity {
         long now = System.currentTimeMillis();
         String url = Weather.url(cfg.get(Weather.LAT, null), cfg.get(Weather.LON, null));
         if (!"on".equals(cfg.get(Config.WEATHER)) || url == null) {
+            weatherUrl = url;
+            if (url == null) weatherNow = null;
             weather.show(null, now);
             return;
+        }
+        if (!url.equals(weatherUrl)) {
+            weatherUrl = url;
+            weatherNow = Weather.load(this, url);
+            weatherFailedAt = 0;
         }
         weather.show(weatherNow, now);
         if (weatherBusy || !resumed || now < Weather.due(weatherNow, weatherFailedAt, now)) return;
@@ -1692,10 +1715,14 @@ public final class Home extends Activity {
                 ui.post(() -> {
                     weatherBusy = false;
                     if (isDestroyed()) return;
+                    if (!url.equals(weatherUrl)) {
+                        weatherTick();
+                        return;
+                    }
                     if (answer != null) {
                         weatherNow = answer;
                         weatherFailedAt = 0;
-                        Weather.save(this, answer);
+                        Weather.save(this, url, answer);
                     } else {
                         weatherFailedAt = System.currentTimeMillis();
                     }
@@ -1758,7 +1785,13 @@ public final class Home extends Activity {
         int dim = Integer.parseInt(cfg.get(Config.DIM));
         boolean shaded = walls.key != null || glow || video != null;
         setShadeColor(shaded ? Color.argb(dim * 255 / 100, 0, 0, 0) : Color.TRANSPARENT);
-        if (glow) return; // the glass takes its source from each Aurora frame
+        if (glow) {
+            wallKey = null;
+            wall.setImageDrawable(null);
+            glassKey = null;
+            glassLoading = false;
+            return; // the glass takes its source from each Aurora frame
+        }
         String key = walls.key, bent = walls.glassKey();
         if (bent == null) {
             glassKey = null;
@@ -1813,7 +1846,7 @@ public final class Home extends Activity {
         io.execute(() -> {
             boolean on = Watch.filterInstalled(this) && Watch.tunnel();
             ui.post(() -> {
-                if (Boolean.valueOf(on).equals(shieldOn)) return;
+                if (isDestroyed() || Boolean.valueOf(on).equals(shieldOn)) return;
                 shieldOn = on;
                 shieldLook();
             });

@@ -37,7 +37,7 @@ case ${1:-} in
 esac
 
 command -v "$ADB" >/dev/null || { echo "error: adb not found — install Android platform-tools" >&2; exit 1; }
-state=$(adb_ get-state 2>/dev/null || true)
+state=$(adb_ get-state 2>/dev/null | tr -d '\r' || true)
 [[ $state == device ]] || { echo "error: no TV connected (adb connect <tv-ip>:5555; set ADB_SERIAL if several)" >&2; exit 1; }
 
 dev_sdk=$(sh_ getprop ro.build.version.sdk | tr -d '\r')

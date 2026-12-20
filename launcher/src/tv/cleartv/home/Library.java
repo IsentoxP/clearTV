@@ -1,6 +1,5 @@
 package tv.cleartv.home;
 
-import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -121,8 +120,8 @@ final class Library {
                     c.startActivity(view.addFlags(flags));
                     Recent.opened(c, e.pkg);
                     return;
-                } catch (ActivityNotFoundException | SecurityException ignored) {
-                    // falls back to the app itself
+                } catch (RuntimeException ignored) {
+                    // falls back to the app itself (includes FileUriExposedException on API 24+)
                 }
             }
         }
@@ -132,7 +131,7 @@ final class Library {
         try {
             c.startActivity(app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED));
             Recent.opened(c, e.pkg);
-        } catch (ActivityNotFoundException | SecurityException ignored) {
+        } catch (RuntimeException ignored) {
             // nothing else to try
         }
     }

@@ -81,6 +81,7 @@ public final class Guard extends AccessibilityService {
     private final Runnable uncover = this::uncover;
     private final Runnable launch = () -> {
         clearPreDraw();
+        if (running != this || paused) return;
         home(this);
     };
     private final HomeRetry homeRetry = new HomeRetry();
@@ -90,6 +91,8 @@ public final class Guard extends AccessibilityService {
     private int traceNext;
     private View cover;
     private ViewTreeObserver.OnPreDrawListener pendingDraw;
+    /** Uptime when the cover surface is visible to WindowManager; 0 until it draws. */
+    private long coverReadyAt;
     private boolean onAmazonHome;
     /** The last window seen was our home screen; false until one is seen. */
     private boolean lastSawHome;
@@ -108,7 +111,11 @@ public final class Guard extends AccessibilityService {
     /** Lets Amazon's home stay on screen until the user leaves it. */
     static void pause() {
         paused = true;
-        if (running != null) running.cancelRetry();
+        if (running != null) {
+            running.cancelRetry();
+            running.uncover();
+            arrived(running);
+        }
     }
 
     static void home(Context c) {
@@ -125,7 +132,11 @@ public final class Guard extends AccessibilityService {
     static void arrived(Context c) {
         AlarmManager alarms = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         alarms.cancel(launch(c));
-        if (running != null) running.handler.removeCallbacks(running.unseenWake);
+        if (running != null) {
+            running.clearPreDraw();
+            running.handler.removeCallbacks(running.launch);
+            running.handler.removeCallbacks(running.unseenWake);
+        }
     }
 
     /** Called once our home window is on screen. */
@@ -158,6 +169,7 @@ public final class Guard extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         running = this;
+        coverReadyAt = 0;
         View view = new View(this);
         view.setVisibility(View.GONE);
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
@@ -168,8 +180,12 @@ public final class Guard extends AccessibilityService {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.OPAQUE);
         lp.windowAnimations = 0;
-        ((WindowManager) getSystemService(WINDOW_SERVICE)).addView(view, lp);
-        cover = view;
+        try {
+            ((WindowManager) getSystemService(WINDOW_SERVICE)).addView(view, lp);
+            cover = view;
+        } catch (RuntimeException e) {
+            Log.w("cleartv", "guard cover", e);
+        }
         registerReceiver(screenOn, new IntentFilter(Intent.ACTION_SCREEN_ON));
         Filter.watch(this);
     }
@@ -184,7 +200,14 @@ public final class Guard extends AccessibilityService {
             unregisterReceiver(screenOn);
         } catch (IllegalArgumentException ignored) {
         }
-        if (cover != null) ((WindowManager) getSystemService(WINDOW_SERVICE)).removeView(cover);
+        if (cover != null) {
+            try {
+                ((WindowManager) getSystemService(WINDOW_SERVICE)).removeView(cover);
+            } catch (IllegalArgumentException ignored) {
+            }
+            cover = null;
+        }
+        coverReadyAt = 0;
         if (running == this) running = null;
         super.onDestroy();
     }
@@ -204,7 +227,10 @@ public final class Guard extends AccessibilityService {
             onAmazonHome = false;
             paused = false;
             lastSawHome = own && Home.class.getName().contentEquals(cls);
-            if (!own) arrived(this);
+            if (!own) {
+                uncover();
+                arrived(this);
+            }
             return;
         }
         lastSawHome = false;
@@ -242,6 +268,8 @@ public final class Guard extends AccessibilityService {
     private void cancelRetry() {
         handler.removeCallbacks(retry);
         handler.removeCallbacks(unseenWake);
+        handler.removeCallbacks(launch);
+        clearPreDraw();
         homeRetry.cancel();
     }
 
@@ -266,10 +294,10 @@ public final class Guard extends AccessibilityService {
             home(this);
             return;
         }
-        boolean shown = cover.getVisibility() == View.VISIBLE;
+        boolean ready = cover.getVisibility() == View.VISIBLE && coverReadyAt != 0;
         cover();
-        if (shown) {
-            home(this);
+        if (ready) {
+            home(this, Math.max(0, coverReadyAt - SystemClock.uptimeMillis()));
             return;
         }
         final ViewTreeObserver observer = cover.getViewTreeObserver();
@@ -278,6 +306,8 @@ public final class Guard extends AccessibilityService {
             public boolean onPreDraw() {
                 clearPreDraw();
                 handler.removeCallbacks(launch);
+                if (running != Guard.this || paused) return true;
+                coverReadyAt = SystemClock.uptimeMillis() + SHOWN_DELAY_MS;
                 home(Guard.this, SHOWN_DELAY_MS);
                 return true;
             }
@@ -297,7 +327,9 @@ public final class Guard extends AccessibilityService {
 
     private void uncover() {
         clearPreDraw();
+        handler.removeCallbacks(launch);
         handler.removeCallbacks(uncover);
+        coverReadyAt = 0;
         if (cover != null) cover.setVisibility(View.GONE);
     }
 

@@ -56,6 +56,7 @@ if [[ $DRY_RUN == 1 ]]; then
   step "apps you named (dry-run)"
   for p in $REMOVE_EXTRA; do
     is_never "$p" && { note "$p  SKIP (never-disable list)"; continue; }
+    keep_pkg "$p" && { note "$p  SKIP (keep list)"; continue; }
     is_installed "$p" || continue
     if is_sys_pkg "$p"; then note "$p  would be disabled"; else note "$p  would be uninstalled"; fi
   done
@@ -70,7 +71,7 @@ log="$REPORT/debloat.txt"
 # Prints the outcome of `pm disable-user` for $1 and logs it.
 disable_pkg() {
   local p=$1 out dump
-  out=$(acmd pm disable-user --user 0 "$p" | head -1)
+  out=$(acmd pm disable-user --user 0 "$p" | head -1 | tr -d '\r')
   case $out in
     *disabled-user*) printf '  %-46s disabled\n' "$p"; disabledn=$((disabledn+1))
                      printf '%s\tdisabled\n' "$p" >> "$log" ;;
@@ -112,7 +113,7 @@ step "packages the TV needs"
 enabledn=0; needed=$(needed_off)
 [[ -n $needed ]] || note "none of them is off"
 for p in $needed; do
-  out=$(acmd pm enable --user 0 "$p" | head -1)
+  out=$(acmd pm enable --user 0 "$p" | head -1 | tr -d '\r')
   case $out in
     *"new state: enabled"*)
       printf '  %-46s enabled again (an older clearTV had disabled it)\n' "$p"; enabledn=$((enabledn+1))
@@ -128,6 +129,9 @@ if [[ -n $REMOVE_EXTRA ]]; then
     if is_never "$p"; then
       printf '  %-46s SKIP (never-disable list)\n' "$p"; continue
     fi
+    if keep_pkg "$p"; then
+      printf '  %-46s SKIP (keep list)\n' "$p"; continue
+    fi
     if ! is_installed "$p"; then
       printf '  %-46s absent\n' "$p"; continue
     fi
@@ -137,7 +141,7 @@ if [[ -n $REMOVE_EXTRA ]]; then
       disable_pkg "$p"
       continue
     fi
-    out=$(acmd pm uninstall --user 0 "$p" | head -1)
+    out=$(acmd pm uninstall --user 0 "$p" | head -1 | tr -d '\r')
     case $out in
       Success*) printf '  %-46s uninstalled\n' "$p"; removed=$((removed+1))
                 printf '%s\tremoved\n' "$p" >> "$log" ;;
@@ -149,7 +153,7 @@ fi
 step "processes that survived their own disable"
 live=$(running_names)
 for p in $(cleanup_list); do
-  printf '%s\n' "$live" | grep -qx "$p" || continue
+  printf '%s\n' "$live" | grep -qxF -- "$p" || continue
   is_never "$p" && continue
   keep_pkg "$p" && continue
   uid=$(uid_of "$p")

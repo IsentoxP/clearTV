@@ -91,7 +91,7 @@ tr -d '\r' < "$SRC/library.conf" > "$WORK/library.conf"
 fit_magick() {
   local w h x y
   magick "$1" -auto-orient -resize "${W}x${H}^" +repage "$1" || return 1
-  read -r w h < <(magick identify -format '%w %h\n' "$1" 2>/dev/null | head -1)
+  read -r w h < <(magick identify -format '%w %h\n' "$1" 2>/dev/null | head -1 | tr -d '\r')
   [[ ${w:-} =~ ^[0-9]+$ && ${h:-} =~ ^[0-9]+$ ]] || return 1
   x=$(( (w - W) / 2 ))
   y=$(awk -v h="$h" -v H="$H" -v f="$2" 'BEGIN {printf "%d", (h - H) * f}')

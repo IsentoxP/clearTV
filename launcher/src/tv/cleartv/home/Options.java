@@ -14,6 +14,8 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -21,11 +23,14 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 
 /**
  * Every setting is a row: left/right or OK cycles it, and the change is saved at once. The rows
@@ -37,7 +42,9 @@ public final class Options extends Activity {
 
     private final List<Runnable> refreshers = new ArrayList<>();
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ExecutorService net = Executors.newSingleThreadExecutor();
     private Config cfg;
+    private int weatherSearchGen;
     private FrameLayout root;
     private ImageView wall;
     private View shade;
@@ -91,7 +98,11 @@ public final class Options extends Activity {
         Config.Choice idle = inputs.isEmpty() ? null : Input.idleChoice(cfg);
 
         add(list, R.string.group_design, Config.GLASS, Config.ACCENT, Config.TILES, Config.LAYOUT,
-                Config.POSITION, Config.LABELS, Config.TILE_STYLE, Config.LOGOS, Config.CHIPS, Config.CLOCK, Config.GREETING, Config.WEATHER, Config.SAVER, Config.EVENING, Config.MEMORY);
+                Config.POSITION, Config.LABELS, Config.TILE_STYLE, Config.LOGOS, Config.CHIPS, Config.CLOCK, Config.GREETING, Config.WEATHER);
+        list.addView(weatherLocationRow());
+        for (Config.Choice c : new Config.Choice[] {Config.SAVER, Config.EVENING, Config.MEMORY}) {
+            list.addView(choice(c));
+        }
         add(list, R.string.group_background, Config.BACKGROUND, Config.SCENE, Config.TONE, Config.DIM, Config.ROTATE);
         list.addView(action(getString(R.string.next_wallpaper), () -> {
             if ("scene".equals(cfg.get(Config.BACKGROUND))) {
@@ -145,7 +156,9 @@ public final class Options extends Activity {
 
     @Override
     protected void onDestroy() {
+        Sheet.closeFor(this);
         io.shutdownNow();
+        net.shutdownNow();
         super.onDestroy();
     }
 
@@ -259,6 +272,7 @@ public final class Options extends Activity {
         };
         row.setOnFocusChangeListener((v, has) -> show.run());
         refreshers.add(show);
+        show.run();
         return row;
     }
 
@@ -292,7 +306,137 @@ public final class Options extends Activity {
         };
         row.setOnFocusChangeListener((v, has) -> show.run());
         refreshers.add(show);
+        show.run();
         return row;
+    }
+
+    /** Options › Weather location: shows the current city (or coordinates) and opens city search. */
+    private View weatherLocationRow() {
+        LinearLayout row = row();
+        TextView name = label(getString(R.string.weather_location));
+        TextView value = Ui.text(this, 15, Ui.MUTED, Ui.MEDIUM);
+        value.setSingleLine();
+        value.setEllipsize(TextUtils.TruncateAt.END);
+        value.setMaxWidth(dp(220));
+        value.setGravity(Gravity.END);
+        value.setPadding(0, 0, dp(8), 0);
+        TextView chevron = Ui.text(this, 16, Ui.MUTED, Ui.MEDIUM);
+        chevron.setText("›");
+        row.addView(name, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        row.addView(value, new LinearLayout.LayoutParams(WRAP, WRAP));
+        row.addView(chevron);
+        row.setOnClickListener(v -> weatherLocationSheet(""));
+        Runnable show = () -> {
+            boolean focused = row.isFocused();
+            String cur = weatherPlaceSummary();
+            value.setText(cur == null ? getString(R.string.weather_not_set) : cur);
+            int ink = Ui.ink(cfg.accent());
+            name.setTextColor(focused ? ink : Ui.TEXT);
+            value.setTextColor(focused ? ink & 0x00FFFFFF | 0xCC000000 : 0xBFFFFFFF);
+            chevron.setTextColor(focused ? ink : 0x80FFFFFF);
+            row.setAlpha("off".equals(cfg.get(Config.WEATHER)) ? 0.4f : 1f);
+        };
+        row.setOnFocusChangeListener((v, has) -> show.run());
+        refreshers.add(show);
+        show.run();
+        return row;
+    }
+
+    private String weatherPlaceSummary() {
+        String lat = cfg.get(Weather.LAT, null), lon = cfg.get(Weather.LON, null);
+        if (Weather.url(lat, lon) == null) return null;
+        String place = cfg.get(Weather.PLACE, null);
+        return place != null ? place : lat.trim() + ", " + lon.trim();
+    }
+
+    private void weatherLocationSheet(String initialQuery) {
+        String cur = weatherPlaceSummary();
+        String msg = cur != null ? getString(R.string.weather_location_current, cur)
+                : getString(R.string.weather_location_hint);
+        Sheet sheet = new Sheet(this, getString(R.string.weather_location), msg).wide(460);
+        EditText field = sheet.field(initialQuery);
+        field.setHint(R.string.weather_search_hint);
+        field.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        field.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE
+                    || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                            && event.getAction() == KeyEvent.ACTION_DOWN)) {
+                sheet.dismiss();
+                searchWeather(field.getText().toString());
+                return true;
+            }
+            return false;
+        });
+        sheet.add(getString(R.string.weather_search), () -> searchWeather(field.getText().toString()));
+        if (cur != null) {
+            sheet.add(getString(R.string.weather_clear_place), () -> {
+                cfg.set(Weather.LAT, null);
+                cfg.set(Weather.LON, null);
+                cfg.set(Weather.PLACE, null);
+                refresh();
+                Toast.makeText(this, R.string.weather_location_cleared, Toast.LENGTH_SHORT).show();
+            });
+        }
+        sheet.add(getString(R.string.cancel), null);
+        sheet.show();
+    }
+
+    private void searchWeather(String raw) {
+        String q = raw == null ? "" : raw.trim();
+        if (q.isEmpty()) {
+            Toast.makeText(this, R.string.weather_search_hint, Toast.LENGTH_SHORT).show();
+            weatherLocationSheet("");
+            return;
+        }
+        final int gen = ++weatherSearchGen;
+        Sheet busy = new Sheet(this, getString(R.string.weather_location),
+                getString(R.string.weather_searching, q)).wide(420);
+        busy.add(getString(R.string.cancel), () -> weatherSearchGen++);
+        busy.show();
+        final String lang = Locale.getDefault().getLanguage();
+        try {
+            net.execute(() -> {
+                List<Weather.Place> found = null;
+                try {
+                    found = Weather.search(q, lang);
+                } catch (IOException | RuntimeException e) {
+                    android.util.Log.i("cleartv", "weather search: " + e);
+                }
+                final List<Weather.Place> places = found;
+                runOnUiThread(() -> {
+                    busy.dismiss();
+                    if (isDestroyed() || gen != weatherSearchGen) return;
+                    if (places == null) {
+                        Toast.makeText(this, R.string.weather_search_failed, Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if (places.isEmpty()) {
+                        Toast.makeText(this, getString(R.string.weather_no_results, q), Toast.LENGTH_LONG).show();
+                        weatherLocationSheet(q);
+                        return;
+                    }
+                    Sheet pick = new Sheet(this, getString(R.string.weather_location),
+                            getString(R.string.weather_pick_place)).wide(500);
+                    for (Weather.Place p : places) {
+                        pick.add(p.label(), () -> pickWeatherPlace(p));
+                    }
+                    pick.add(getString(R.string.weather_search_again), () -> weatherLocationSheet(q));
+                    pick.add(getString(R.string.cancel), null);
+                    pick.show();
+                });
+            });
+        } catch (RejectedExecutionException ignored) {
+            busy.dismiss();
+        }
+    }
+
+    private void pickWeatherPlace(Weather.Place p) {
+        cfg.set(Weather.LAT, Weather.coord(p.lat));
+        cfg.set(Weather.LON, Weather.coord(p.lon));
+        cfg.set(Weather.PLACE, p.shortName());
+        if ("off".equals(cfg.get(Config.WEATHER))) cfg.set(Config.WEATHER.key, "on");
+        refresh();
+        Toast.makeText(this, getString(R.string.weather_location_saved, p.shortName()), Toast.LENGTH_SHORT).show();
     }
 
     private LinearLayout row() {

@@ -90,6 +90,7 @@ for f in "${images[@]}"; do
   # Names keep to letters, digits, - and _: the launcher sorts by name, and rotate=daytime
   # reads the words in it (morning, afternoon, night).
   name=$(printf '%s' "${base%.*}" | tr -c 'A-Za-z0-9_-' '-')
+  [[ -n $name ]] || name="wall-$n"
   if [[ $SHUFFLE == 1 ]]; then name=$(printf '%05d-%s' "$((RANDOM % 100000))" "$name"); fi
   while key=$(printf '%s' "$name" | tr 'A-Z' 'a-z'); [[ $taken == *"
 $key
@@ -104,7 +105,7 @@ $key
     fi
   else
     out=$WORK/$name.$ext
-    [[ $DRY_RUN == 1 ]] || cp "$f" "$out"
+    [[ $DRY_RUN == 1 ]] || cp "$f" "$out" || die "could not read $f"
   fi
   printf '  %-40s -> wallpapers/%s\n' "$base" "$(basename "$out")"
 done
@@ -117,6 +118,7 @@ if [[ $DRY_RUN == 1 ]]; then
   exit 0
 fi
 for out in "$WORK"/*; do
+  [[ -f $out ]] || continue
   "$ADB" -s "$SERIAL" push "$out" "$DIR/wallpapers/$(basename "$out")" >/dev/null ||
     die "push of $(basename "$out") failed"
 done

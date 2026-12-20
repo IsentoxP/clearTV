@@ -139,8 +139,14 @@ final class Hero extends FrameLayout {
         generation++;
         rebuildDots();
         if (list.isEmpty()) {
+            ui.removeCallbacks(advance);
+            if (fade != null) fade.cancel();
+            for (ObjectAnimator z : zooms) if (z != null) z.cancel();
             setVisibility(GONE);
-            for (ImageView v : images) v.setImageDrawable(null);
+            for (ImageView v : images) {
+                v.setAlpha(0f);
+                v.setImageDrawable(null);
+            }
             top = -1;
             return;
         }
@@ -158,13 +164,21 @@ final class Hero extends FrameLayout {
         running = true;
         reschedule(INTERVAL_MS);
         if (top >= 0) zoom(top);
+        else if (!entries.isEmpty()) show(index, false);
     }
 
     void stop() {
         running = false;
+        generation++;
         ui.removeCallbacks(advance);
         if (fade != null) fade.cancel();
         for (ObjectAnimator z : zooms) if (z != null) z.cancel();
+        if (top >= 0) {
+            images[top].setAlpha(1f);
+            ImageView other = images[1 - top];
+            other.setAlpha(0f);
+            other.setImageDrawable(null);
+        }
     }
 
     void openCurrent() {
@@ -213,7 +227,7 @@ final class Hero extends FrameLayout {
             io.execute(() -> {
                 final Bitmap b = decode(e.file, w, h);
                 ui.post(() -> {
-                    if (g == generation) present(b, animate);
+                    if (g == generation && !entries.isEmpty()) present(b, animate);
                 });
             });
         } catch (RejectedExecutionException closing) {
@@ -331,13 +345,22 @@ final class Hero extends FrameLayout {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(f.getPath(), o);
+        if (o.outWidth <= 0 || o.outHeight <= 0) return null;
+        int maxDim = Math.max(4096, Math.max(w, h) * 2);
+        long maxPixels = (long) Math.max(w, 1920) * Math.max(h, 440) * 4L;
         o.inSampleSize = 1;
-        while (o.outWidth / (o.inSampleSize * 2) >= w && o.outHeight / (o.inSampleSize * 2) >= h) {
+        while ((o.outWidth / (o.inSampleSize * 2) >= w && o.outHeight / (o.inSampleSize * 2) >= h)
+                || o.outWidth / o.inSampleSize > maxDim || o.outHeight / o.inSampleSize > maxDim
+                || (long) (o.outWidth / o.inSampleSize) * (o.outHeight / o.inSampleSize) > maxPixels) {
             o.inSampleSize *= 2;
         }
         o.inJustDecodeBounds = false;
         o.inPreferredConfig = Bitmap.Config.RGB_565;
-        return BitmapFactory.decodeFile(f.getPath(), o);
+        try {
+            return BitmapFactory.decodeFile(f.getPath(), o);
+        } catch (OutOfMemoryError e) {
+            return null;
+        }
     }
 
     private int dp(float v) {

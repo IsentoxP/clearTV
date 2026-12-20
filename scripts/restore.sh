@@ -55,7 +55,7 @@ for p in $(restore_list); do
       note "[dry-run] cmd package install-existing $p"
       continue
     fi
-    a=$(dev "cmd package install-existing $p" | head -1)
+    a=$(dev "cmd package install-existing $p" | head -1 | tr -d '\r')
     uid=$(uid_of "$p")
     [[ -n $uid ]] || continue
   else
@@ -67,7 +67,7 @@ for p in $(restore_list); do
     acmd cmd netpolicy remove restrict-background-blacklist "$uid" >/dev/null
     b="dry-run"
   else
-    b=$(dev "pm enable --user 0 $p" | head -1)
+    b=$(dev "pm enable --user 0 $p" | head -1 | tr -d '\r')
     dev "appops set $p RUN_IN_BACKGROUND allow; appops set $p RUN_ANY_IN_BACKGROUND allow; cmd netpolicy remove restrict-background-blacklist $uid" >/dev/null
   fi
   cleared="$cleared $p"
@@ -79,8 +79,8 @@ done
 step "never-disable packages left disabled"
 off=$(dev 'pm list packages -d' | sed 's/^package://' | tr -d '\r')
 for p in $(list_of "$(fos never-disable.txt)" | awk '{print $1}'); do
-  grep -qx "$p" <<<"$off" || continue
-  b=$(acmd pm enable --user 0 "$p" | head -1)
+  grep -qxF -- "$p" <<<"$off" || continue
+  b=$(acmd pm enable --user 0 "$p" | head -1 | tr -d '\r')
   printf '  %-46s %s\n' "$p" "${b:-no output}"
 done
 

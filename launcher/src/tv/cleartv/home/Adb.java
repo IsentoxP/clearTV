@@ -1,9 +1,11 @@
 package tv.cleartv.home;
 
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.os.Handler;
-import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
 
@@ -25,6 +27,7 @@ import android.util.Log;
  */
 final class Adb {
     static final String PERMISSION = "android.permission.WRITE_SECURE_SETTINGS";
+    static final String ACTION = "tv.cleartv.home.KEEP_ADB";
     /** AdbService sets the switch during the boot; look again a little later as well. */
     private static final long[] AGAIN_MS = {20_000L, 60_000L, 180_000L};
 
@@ -34,13 +37,19 @@ final class Adb {
         return c.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED;
     }
 
-    /** Called once after each boot. */
+    /** Called once after each boot; uses AlarmManager so retries survive process freeze/kill. */
     static void afterBoot(Context c) {
         Context app = c.getApplicationContext();
         if (!allowed(app)) return;
         keep(app);
-        Handler h = new Handler(Looper.getMainLooper());
-        for (long ms : AGAIN_MS) h.postDelayed(() -> keep(app), ms);
+        AlarmManager alarms = (AlarmManager) app.getSystemService(Context.ALARM_SERVICE);
+        if (alarms == null) return;
+        long now = SystemClock.elapsedRealtime();
+        for (int i = 0; i < AGAIN_MS.length; i++) {
+            PendingIntent pi = PendingIntent.getBroadcast(app, 10 + i,
+                    new Intent(ACTION).setClass(app, AlarmReceiver.class), PendingIntent.FLAG_UPDATE_CURRENT);
+            alarms.set(AlarmManager.ELAPSED_REALTIME, now + AGAIN_MS[i], pi);
+        }
     }
 
     static void keep(Context c) {

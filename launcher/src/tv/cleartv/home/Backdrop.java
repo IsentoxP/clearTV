@@ -63,6 +63,7 @@ final class Backdrop extends TextureView implements TextureView.SurfaceTextureLi
                 mp.start();
             });
             p.setOnVideoSizeChangedListener((mp, w, h) -> {
+                if (mp != player) return;
                 videoW = w;
                 videoH = h;
                 crop();
@@ -74,6 +75,7 @@ final class Backdrop extends TextureView implements TextureView.SurfaceTextureLi
                 return false;
             });
             p.setOnErrorListener((mp, what, extra) -> {
+                if (mp != player) return true;
                 Log.w("cleartv", "background video error " + what + "/" + extra);
                 release();
                 return true;

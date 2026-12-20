@@ -15,7 +15,7 @@ import android.widget.ScrollView;
 final class ListScroll extends ScrollView implements GlassPanel.Settling {
     private final Rect rect = new Rect();
     private final Glide glide;
-    private boolean self;
+    private boolean self, laidOut;
 
     ListScroll(Context c) {
         super(c);
@@ -58,10 +58,22 @@ final class ListScroll extends ScrollView implements GlassPanel.Settling {
 
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        super.onLayout(changed, l, t, r, b);
+        self = true;
+        try {
+            super.onLayout(changed, l, t, r, b);
+        } finally {
+            self = false;
+        }
         View f = findFocus();
-        if (f != null && f != this) aimAt(f, true);
+        if (f != null && f != this) aimAt(f, !laidOut);
         else if (!glide.running()) glide.reset(Math.max(0, Math.min(range(), getScrollY())));
+        laidOut = true;
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        glide.stop();
+        super.onDetachedFromWindow();
     }
 
     @Override

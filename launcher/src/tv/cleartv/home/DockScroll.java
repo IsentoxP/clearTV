@@ -13,7 +13,7 @@ import android.widget.HorizontalScrollView;
 final class DockScroll extends HorizontalScrollView implements GlassPanel.Settling {
     private final Rect rect = new Rect();
     private final Glide glide;
-    private boolean self;
+    private boolean self, laidOut;
 
     DockScroll(Context c) {
         super(c);
@@ -56,10 +56,22 @@ final class DockScroll extends HorizontalScrollView implements GlassPanel.Settli
 
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        super.onLayout(changed, l, t, r, b);
+        self = true;
+        try {
+            super.onLayout(changed, l, t, r, b);
+        } finally {
+            self = false;
+        }
         View f = findFocus();
-        if (f != null && f != this) aimAt(f, true);
+        if (f != null && f != this) aimAt(f, !laidOut);
         else if (!glide.running()) glide.reset(Math.max(0, Math.min(range(), getScrollX())));
+        laidOut = true;
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        glide.stop();
+        super.onDetachedFromWindow();
     }
 
     @Override

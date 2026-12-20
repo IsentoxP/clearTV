@@ -94,7 +94,7 @@ if present "$YT"; then
     fi
   else
     dev "pm disable-user --user 0 $YT" | tail -1
-    if grep -qx "package:$YT" <<<"$(dev "pm list packages -d" | tr -d '\r')"; then
+    if grep -qxF -- "package:$YT" <<<"$(dev "pm list packages -d" | tr -d '\r')"; then
       note "disabled (the app is still installed: 'pm enable $YT' brings it back)"
     else
       note "could not disable $YT — update it from the Appstore and run this again"
@@ -114,7 +114,7 @@ elif [[ $SDK -ge 30 ]]; then
   note "SmartTube is at the end of the apps row; to move it, hold OK on it and pick Move"
 else
   conf=$WORK/home.conf
-  if "$ADB" -s "$SERIAL" shell "cat $HOME_DIR/home.conf" > "$conf" 2>/dev/null && [[ -s $conf ]]; then
+  if "$ADB" -s "$SERIAL" pull "$HOME_DIR/home.conf" "$conf" >/dev/null 2>&1 && [[ -s $conf ]]; then
     # Keep every other key; replace the app order, then drop YouTube from it. A CR that adb
     # left on a line would keep a last-listed YouTube from matching, so it goes first.
     tr -d '\r' < "$conf" | awk -v pkg="$PKG" -v yt="$YT" '
@@ -143,7 +143,7 @@ note "Settings > Player > Video presets > 1080p 60fps vp9 (not av01 — no hardw
 step "verify"
 dev "dumpsys package $PKG" | grep -m1 versionName | sed 's/^ */  /'
 if ! present "$YT"; then note "YouTube: not installed"
-elif grep -qx "package:$YT" <<<"$(dev "pm list packages -d" | tr -d '\r')"; then note "YouTube: disabled"
+elif grep -qxF -- "package:$YT" <<<"$(dev "pm list packages -d" | tr -d '\r')"; then note "YouTube: disabled"
 else note "YouTube: still installed and enabled"; fi
 # Started through its TV activity, not monkey: on some sticks (AFTMM, AFTKRT) monkey stops at
 # "SYS_KEYS has no physical keys" before it injects anything, and a SmartTube that opened

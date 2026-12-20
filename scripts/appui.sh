@@ -8,7 +8,7 @@
 ui_nodes() {
   local xml i
   for i in $(seq 1 15); do
-    xml=$(dev 'uiautomator dump /sdcard/cleartv-ui.xml >/dev/null 2>&1; cat /sdcard/cleartv-ui.xml; rm -f /sdcard/cleartv-ui.xml')
+    xml=$(dev 'rm -f /sdcard/cleartv-ui.xml; uiautomator dump /sdcard/cleartv-ui.xml >/dev/null 2>&1 && cat /sdcard/cleartv-ui.xml; rm -f /sdcard/cleartv-ui.xml')
     if [[ $xml == *'<node '* ]]; then
       printf '%s\n' "$xml" | tr '>' '\n' | grep '<node '
       return 0

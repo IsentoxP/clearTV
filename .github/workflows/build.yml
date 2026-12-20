@@ -1,0 +1,63 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check shell script syntax
+        run: |
+          for f in scripts/*.sh launcher/install.sh glass-tools/*.sh; do
+            bash -n "$f"
+          done
+
+      - name: Install SDK-free build tools and patch android.jar
+        run: bash glass-tools/setup.sh
+
+      - name: Generate ephemeral CI signing keystore
+        run: |
+          source glass-tools/env.sh
+          "$J/keytool" -genkeypair -keystore /tmp/ci-release.keystore -alias home \
+            -keyalg RSA -keysize 2048 -validity 1 -dname "CN=clearTV CI" \
+            -storepass citestpass -keypass citestpass
+
+      - name: Build APK from source
+        env:
+          CLEARTV_KEYSTORE: /tmp/ci-release.keystore
+          CLEARTV_KEYPASS: citestpass
+        run: |
+          cp launcher/prebuilt/cleartv-home.apk /tmp/prebuilt-release.apk
+          bash glass-tools/build-apk.sh
+          mv launcher/prebuilt/cleartv-home.apk /tmp/cleartv-home-ci.apk
+          mv /tmp/prebuilt-release.apk launcher/prebuilt/cleartv-home.apk
+
+      - name: Verify APK permissions and SHA-256 checksums
+        run: |
+          mkdir -p dist
+          cp /tmp/cleartv-home-ci.apk dist/cleartv-home-ci.apk
+          echo "=== Permissions (built APK) ==="
+          aapt2 dump permissions dist/cleartv-home-ci.apk
+          echo "=== SHA-256 checksums ==="
+          (cd dist && sha256sum cleartv-home-ci.apk) | tee dist/SHA256SUMS.txt
+          sha256sum launcher/prebuilt/cleartv-home.apk | tee -a dist/SHA256SUMS.txt
+
+      - name: Upload CI build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cleartv-home-ci
+          path: |
+            dist/cleartv-home-ci.apk
+            dist/SHA256SUMS.txt
+          retention-days: 30

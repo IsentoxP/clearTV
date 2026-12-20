@@ -168,11 +168,11 @@ if [[ -n $needed ]]; then
   printf '%-10s %-38s %s\n' warn packages "off, but the TV needs them:$needed; run debloat.sh"
 fi
 
-current=$(dev 'settings list secure; settings list global' | tr -d '\r')
+current=$(dev 'settings list secure | sed "s/^/secure /"; settings list global | sed "s/^/global /"' | tr -d '\r')
 reset=""; checked=0
 while read -r ns key value; do
   checked=$((checked+1))
-  now=$(printf '%s\n' "$current" | awk -v k="$key" 'index($0, k "=") == 1 { print substr($0, length(k) + 2); exit }')
+  now=$(printf '%s\n' "$current" | awk -v p="$ns $key=" 'index($0, p) == 1 { print substr($0, length(p) + 1); exit }')
   [[ $now == "$value" ]] || reset="$reset $key=${now:-unset}"
 done < <(list_of "$(fos settings.txt)")
 if [[ -n $reset ]]; then
@@ -188,7 +188,7 @@ case $(dev 'cmd netpolicy get restrict-background' | tr -d '\r') in
   *) printf '%-10s %-38s %s\n' skip data-saver "could not read it" ;;
 esac
 dream=$(dream_package)
-if [[ -n $dream ]] && grep -qx "package:$dream" <<<"$off"; then
+if [[ -n $dream ]] && grep -qxF -- "package:$dream" <<<"$off"; then
   printf '%-10s %-38s %s\n' warn screensaver "$dream is disabled, so the TV sleeps at the timeout; run debloat.sh"
 fi
 

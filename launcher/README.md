@@ -7,8 +7,8 @@ a large glass clock, and the weather — nothing else.
   The frosted glass and refraction are computed on the CPU (`Glass.java`) because Android 11
   does not expose GPU `RenderEffect` to apps.
 - **Network access only for weather**, and only once you configure a location
-  (`./scripts/weather.sh <lat> <lon>`), rounded to ~1 km, fetched from Open-Meteo while
-  the home screen is in the foreground.
+  (**Options › Weather location** or `./scripts/weather.sh <lat> <lon>`), rounded to ~1 km,
+  fetched from Open-Meteo while the home screen is in the foreground.
 - **Three permissions:** `RECEIVE_BOOT_COMPLETED` (restarts personalDNSfilter if Android kills it),
   `INTERNET` (weather), and optional `WRITE_SECURE_SETTINGS` (granted manually via `adb` only,
   re-enables ADB after reboot). Verify with `aapt2 dump permissions cleartv-home.apk`.
@@ -55,7 +55,7 @@ attention. Once a week, the launcher exports `home-export.conf` as a local backu
 | | App tile style | **Original**, Afterglow (label inside tile, brand tint) |
 | | App logos | **Original**, Accent colour (white silhouette on accent tile) |
 | | Chip style | Text, **Icons** |
-| | Clock, Greeting, Weather | **System**/24-hour/12-hour; Greeting and Weather **Shown** |
+| | Clock, Greeting, Weather, Weather location | **System**/24-hour/12-hour (all in frosted glass); Greeting and Weather **Shown**; on-TV city search via Open-Meteo |
 | | Screensaver | **Off**, 3, 5, 10 min: large clock, date, and weather centered on screen |
 | | Evening mode | **On**: subtle warm dim veil from 21:30 to 06:30 |
 | | Memory meter | **Hidden** |
@@ -152,6 +152,6 @@ Logs: `adb logcat -s cleartv`.
 | `Hero.java`, `Library.java` | Library banner |
 | `ArtView.java`, `ArtScreen.java`, `ArtDream.java` | Art Mode activity and Android DreamService screensaver |
 | `Guard.java`, `OwnWindow.java`, `HomeRetry.java` | HOME button interception |
-| `Watch.java`, `Filter.java`, `Adb.java`, `BootReceiver.java` | Daily watchdog, DNS filter recovery, post-boot ADB restore, boot receiver |
+| `Watch.java`, `Filter.java`, `Adb.java`, `BootReceiver.java`, `AlarmReceiver.java` | Daily watchdog, DNS filter recovery, post-boot ADB restore, boot & internal alarm receivers |
 | `App.java`, `Ui.java` | Fonts, shared colors, dimensions |
 | `install.sh`, `version.env`, `prebuilt/` | Installer script, version metadata, prebuilt APK |

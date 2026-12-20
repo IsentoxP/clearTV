@@ -185,8 +185,14 @@ final class ArtView extends FrameLayout implements SurfaceHolder.Callback {
     public void surfaceCreated(SurfaceHolder holder) {
         ready = true;
         ui.removeCallbacks(next);
-        if (shown == null) ui.post(next);
-        else paint();
+        if (shown == null) {
+            ui.post(next);
+        } else {
+            cover = 0f;
+            paint();
+            invalidate();
+            ui.postDelayed(next, every);
+        }
     }
 
     @Override
@@ -198,10 +204,14 @@ final class ArtView extends FrameLayout implements SurfaceHolder.Callback {
     public void surfaceDestroyed(SurfaceHolder holder) {
         ready = false;
         ui.removeCallbacks(next);
+        ui.removeCallbacks(hideCaption);
+        if (fade != null) fade.cancel();
+        if (captionFade != null) captionFade.cancel();
     }
 
     @Override
     protected void onDetachedFromWindow() {
+        ready = false;
         ui.removeCallbacksAndMessages(null);
         if (fade != null) fade.cancel();
         if (captionFade != null) captionFade.cancel();
@@ -224,36 +234,57 @@ final class ArtView extends FrameLayout implements SurfaceHolder.Callback {
         if (fade != null) fade.cancel();
         fade = animate(cover, 1f, 700, v -> cover = v);
         fade.addListener(new AnimatorListenerAdapter() {
+            private boolean cancelled;
+
+            @Override
+            public void onAnimationCancel(Animator a) {
+                cancelled = true;
+            }
+
             @Override
             public void onAnimationEnd(Animator a) {
-                if (cover >= 1f) swap();
+                if (!cancelled && ready && cover >= 1f) swap();
             }
         });
     }
 
     private void swap() {
-        if (!ready) return;
+        if (!ready || works.isEmpty()) return;
         int n = works.size();
-        index = index < 0 ? 0 : ((index + pending) % n + n) % n;
         // one 4K bitmap at a time: the old one goes before the next is decoded
-        if (shown != null) shown.recycle();
-        shown = decode(new File(dir, works.get(index)[0]));
+        if (shown != null) {
+            shown.recycle();
+            shown = null;
+        }
+        int step = pending == 0 ? 1 : pending;
+        for (int tried = 0; tried < n; tried++) {
+            index = index < 0 ? 0 : ((index + (tried == 0 ? step : (step > 0 ? 1 : -1))) % n + n) % n;
+            shown = decode(new File(dir, works.get(index)[0]));
+            if (shown != null) break;
+        }
         paint();
         fade = animate(1f, 0f, 1200, v -> cover = v);
         // a change within six seconds of the last must not inherit that one's fade-out
         ui.removeCallbacks(hideCaption);
         if (captionFade != null) captionFade.cancel();
-        captionFade = animate(0f, 1f, 600, v -> caption = v);
-        ui.postDelayed(hideCaption, CAPTION);
+        if (shown != null) {
+            captionFade = animate(0f, 1f, 600, v -> caption = v);
+            ui.postDelayed(hideCaption, CAPTION);
+        } else {
+            caption = 0f;
+            invalidate();
+        }
     }
 
     private void paint() {
-        if (!ready || shown == null) return;
+        if (!ready) return;
         Canvas c = surface.getHolder().lockCanvas();
         if (c == null) return;
         try {
             c.drawColor(0xFF000000);
-            c.drawBitmap(shown, crop(shown), new Rect(0, 0, c.getWidth(), c.getHeight()), image);
+            if (shown != null) {
+                c.drawBitmap(shown, crop(shown), new Rect(0, 0, c.getWidth(), c.getHeight()), image);
+            }
         } finally {
             surface.getHolder().unlockCanvasAndPost(c);
         }
@@ -279,11 +310,22 @@ final class ArtView extends FrameLayout implements SurfaceHolder.Callback {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(f.getPath(), o);
+        if (o.outWidth <= 0 || o.outHeight <= 0) return null;
+        int maxDim = Math.max(4096, Math.max(panelW, panelH) * 2);
+        long maxPixels = (long) Math.max(panelW, 1920) * Math.max(panelH, 1080) * 2L;
         int sample = 1;
-        while (o.outWidth / (sample * 2) >= panelW && o.outHeight / (sample * 2) >= panelH) sample *= 2;
+        while ((o.outWidth / (sample * 2) >= panelW && o.outHeight / (sample * 2) >= panelH)
+                || o.outWidth / sample > maxDim || o.outHeight / sample > maxDim
+                || (long) (o.outWidth / sample) * (o.outHeight / sample) > maxPixels) {
+            sample *= 2;
+        }
         o.inJustDecodeBounds = false;
         o.inSampleSize = sample;
-        return BitmapFactory.decodeFile(f.getPath(), o);
+        try {
+            return BitmapFactory.decodeFile(f.getPath(), o);
+        } catch (OutOfMemoryError e) {
+            return null;
+        }
     }
 
     /** The middle of the painting at the panel's proportions: 16:9 pictures are used whole. */

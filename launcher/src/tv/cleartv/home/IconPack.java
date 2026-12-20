@@ -128,8 +128,13 @@ final class IconPack {
 
     /** One of {@link #names()} by name, for the icon picker and the choices it saved. */
     Drawable picture(String name) {
+        return picture(name, 480, 270);
+    }
+
+    /** One of {@link #names()} decoded to fit {@code maxW}x{@code maxH}. */
+    Drawable picture(String name, int maxW, int maxH) {
         int id = res.getIdentifier(name, "drawable", pkg);
-        return id == 0 ? null : load(id);
+        return id == 0 ? null : load(id, maxW, maxH);
     }
 
     /** Every picture the pack offers, sorted by name. Slow the first time. */
@@ -145,10 +150,14 @@ final class IconPack {
     }
 
     private Drawable load(int id) {
+        return load(id, 480, 270);
+    }
+
+    private Drawable load(int id, int maxW, int maxH) {
         try {
-            Drawable d = Catalog.decodeRes(res, id, 480, 270);
+            Drawable d = Catalog.decodeRes(res, id, maxW, maxH);
             return d != null ? d : res.getDrawable(id, null);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | OutOfMemoryError e) {
             return null;
         }
     }
@@ -192,12 +201,11 @@ final class IconPack {
             }
             return true;
         }
-        if (!appfilter) return false;
         InputStream in = res.getAssets().open(file + ".xml");
         try {
             XmlPullParser p = Xml.newPullParser();
             p.setInput(in, "UTF-8");
-            items(p, true);
+            items(p, appfilter);
         } finally {
             in.close();
         }

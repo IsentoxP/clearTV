@@ -133,6 +133,7 @@ final class GlassPanel extends LinearLayout
             goalCorner = lensRadius < 0 ? goal.height() / 2 : lensRadius;
             goalMix = SOLID;
         }
+        if (goal.width() < 2 || goal.height() < 2) return false;
         float x = 0, y = 0;
         View v = target;
         while (v != this) {
@@ -151,7 +152,7 @@ final class GlassPanel extends LinearLayout
         if (!isShown()) return true;
         getLocationInWindow(at);
         boolean stale = at[0] != drawnX || at[1] != drawnY || drawnGeneration != Glass.generation;
-        if (!stale && target != null) stale = !aim() || !goal.equals(lastGoal);
+        if (!stale && target != null) stale = aim() ? !goal.equals(lastGoal) : alpha > 0;
         if (stale) invalidate();
         return true;
     }
@@ -214,7 +215,7 @@ final class GlassPanel extends LinearLayout
         last = time;
         boolean has = aim();
         if (!has) {
-            alpha = Math.max(0, alpha - dt / 0.14f);
+            alpha = still ? 0 : Math.max(0, alpha - dt / 0.14f);
             if (alpha == 0) placed = false;
             return alpha > 0;
         }

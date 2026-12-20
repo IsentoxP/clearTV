@@ -28,10 +28,18 @@ final class Grid extends ViewGroup {
         return Math.max(1, (availableWidth + hGap) / (childWidth + hGap));
     }
 
+    private int maxChildWidth() {
+        int cw = 0;
+        for (int i = 0; i < getChildCount(); i++) {
+            cw = Math.max(cw, getChildAt(i).getMeasuredWidth());
+        }
+        return cw;
+    }
+
     /** Columns in the current layout; 1 before the first layout pass or with no tiles. */
     int columns() {
         if (getChildCount() == 0 || getWidth() == 0) return 1;
-        return columns(getWidth() - getPaddingLeft() - getPaddingRight(), getChildAt(0).getMeasuredWidth());
+        return columns(getWidth() - getPaddingLeft() - getPaddingRight(), maxChildWidth());
     }
 
     @Override
@@ -42,8 +50,8 @@ final class Grid extends ViewGroup {
         for (int i = 0; i < n; i++) {
             View child = getChildAt(i);
             child.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED);
-            cw = child.getMeasuredWidth();
-            ch = child.getMeasuredHeight();
+            cw = Math.max(cw, child.getMeasuredWidth());
+            ch = Math.max(ch, child.getMeasuredHeight());
         }
         int height = getPaddingTop() + getPaddingBottom();
         if (n > 0) {
@@ -59,15 +67,21 @@ final class Grid extends ViewGroup {
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         int n = getChildCount();
         if (n == 0) return;
-        View first = getChildAt(0);
-        int cw = first.getMeasuredWidth(), ch = first.getMeasuredHeight();
+        int cw = 0, ch = 0;
+        for (int i = 0; i < n; i++) {
+            View child = getChildAt(i);
+            cw = Math.max(cw, child.getMeasuredWidth());
+            ch = Math.max(ch, child.getMeasuredHeight());
+        }
         int avail = Math.max(0, (r - l) - getPaddingLeft() - getPaddingRight());
         int cols = columns(avail, cw);
         for (int i = 0; i < n; i++) {
+            View child = getChildAt(i);
+            int w = child.getMeasuredWidth(), h = child.getMeasuredHeight();
             int col = i % cols, row = i / cols;
-            int x = getPaddingLeft() + GridGeometry.columnLeft(avail, cw, hGap, cols, col);
-            int y = getPaddingTop() + row * (ch + vGap);
-            getChildAt(i).layout(x, y, x + cw, y + ch);
+            int x = getPaddingLeft() + GridGeometry.columnLeft(avail, cw, hGap, cols, col) + (cw - w) / 2;
+            int y = getPaddingTop() + row * (ch + vGap) + (ch - h) / 2;
+            child.layout(x, y, x + w, y + h);
         }
     }
 }

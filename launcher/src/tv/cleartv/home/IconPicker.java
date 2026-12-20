@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.RectF;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -30,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Picks one app's icon from the icon pack chosen in Options. The choice is saved as
@@ -58,11 +60,22 @@ public final class IconPicker extends Activity {
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final LruCache<String, Drawable> cache = new LruCache<>(120);
+    /** Byte-budgeted thumbnail cache (10 MB) so scrolling huge icon packs stays safe on 1 GB TVs. */
+    private final LruCache<String, Drawable> cache = new LruCache<String, Drawable>(10 * 1024) {
+        @Override
+        protected int sizeOf(String key, Drawable value) {
+            if (value instanceof BitmapDrawable) {
+                Bitmap b = ((BitmapDrawable) value).getBitmap();
+                if (b != null) return Math.max(1, b.getAllocationByteCount() / 1024);
+            }
+            return 8;
+        }
+    };
     private final List<Entry> all = new ArrayList<>();
     private final List<Entry> shown = new ArrayList<>();
     private Config cfg;
     private String app, label, pack, current;
+    private EditText filter;
     private TextView status;
     private GridView grid;
     private BaseAdapter adapter;
@@ -122,11 +135,12 @@ public final class IconPicker extends Activity {
         title.setText(getString(R.string.icon_for, label));
         root.addView(title);
 
-        EditText filter = new EditText(this);
+        filter = new EditText(this);
         filter.setSingleLine();
         filter.setHint(R.string.icon_filter);
-        filter.setTextColor(Ui.TEXT);
-        filter.setHintTextColor(Ui.FAINT);
+        int ink = Ui.ink(cfg.accent());
+        filter.setTextColor(Ui.focused(ink, Ui.TEXT));
+        filter.setHintTextColor(Ui.focused((ink & 0x00FFFFFF) | 0x80000000, Ui.FAINT));
         // a field of lighter glass instead of the system's underline
         filter.setBackground(Ui.round(0x1FFFFFFF, dp(22)));
         filter.setPadding(dp(20), dp(10), dp(20), dp(10));
@@ -217,11 +231,11 @@ public final class IconPicker extends Activity {
             all.add(new Entry(null, getString(R.string.icon_automatic), null, null));
             all.add(new Entry(IconPack.OWN, getString(R.string.icon_own), null, null));
             all.addAll(found);
-            show("");
+            show(filter.getText().toString());
             for (int i = 0; i < shown.size(); i++) {
                 if (TextUtils.equals(shown.get(i).value, current)) grid.setSelection(i);
             }
-            grid.requestFocus();
+            if (!filter.hasFocus()) grid.requestFocus();
         });
     }
 
@@ -289,7 +303,13 @@ public final class IconPicker extends Activity {
             boolean picked = TextUtils.equals(e.value, current);
             name.setText(picked ? "✓ " + e.title : e.title);
             name.setTextColor(picked ? cfg.accent() : Ui.MUTED);
-            image.setTag(e.value);
+            @SuppressWarnings("unchecked")
+            AtomicReference<String> slot = (AtomicReference<String>) image.getTag();
+            if (slot == null) {
+                slot = new AtomicReference<>();
+                image.setTag(slot);
+            }
+            slot.set(e.value);
             if (e.pack == null) {
                 image.setImageDrawable(null);
                 text.setText(e.title);
@@ -300,12 +320,15 @@ public final class IconPicker extends Activity {
             Drawable d = cache.get(e.value);
             image.setImageDrawable(d);
             if (d == null && !io.isShutdown()) {
+                final AtomicReference<String> ref = slot;
+                final int tw = dp(196), th = dp(108);
                 io.execute(() -> {
-                    Drawable loaded = e.pack.picture(e.drawable);
+                    if (!e.value.equals(ref.get())) return;
+                    Drawable loaded = e.pack.picture(e.drawable, tw, th);
                     ui.post(() -> {
                         if (isDestroyed()) return;
                         if (loaded != null) cache.put(e.value, loaded);
-                        if (e.value.equals(image.getTag())) image.setImageDrawable(loaded);
+                        if (e.value.equals(ref.get())) image.setImageDrawable(loaded);
                     });
                 });
             }

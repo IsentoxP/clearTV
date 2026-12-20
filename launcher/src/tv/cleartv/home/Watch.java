@@ -68,6 +68,9 @@ final class Watch {
 
     private static final Object LOCK = new Object();
     private static volatile boolean running;
+    private static volatile boolean exporting;
+    private static volatile long exportFailedAt;
+    private static final long EXPORT_RETRY_MS = 60 * 60_000L;
 
     private Watch() {}
 
@@ -94,7 +97,7 @@ final class Watch {
     /** After a boot: one check a few minutes later, when Amazon's services and ADB have settled. */
     static void afterBoot(Context c) {
         PendingIntent pi = PendingIntent.getBroadcast(c, 1,
-                new Intent(ACTION).setClass(c, BootReceiver.class), PendingIntent.FLAG_UPDATE_CURRENT);
+                new Intent(ACTION).setClass(c, AlarmReceiver.class), PendingIntent.FLAG_UPDATE_CURRENT);
         AlarmManager alarms = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         alarms.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + AFTER_BOOT_MS, pi);
     }
@@ -123,9 +126,28 @@ final class Watch {
     private static void weekly(Context c, SharedPreferences p, long now) {
         long at = p.getLong("export.at", 0);
         if (at != 0 && now - at < WEEK_MS && at <= now) return;
-        java.io.File copy = Config.get(c).export();
-        Log.i("cleartv", "watch: weekly export " + (copy == null ? "failed" : copy.getPath()));
-        if (copy != null) p.edit().putLong("export.at", now).apply();
+        if (exporting || (exportFailedAt != 0 && now - exportFailedAt < EXPORT_RETRY_MS && exportFailedAt <= now)) return;
+        exporting = true;
+        Context app = c.getApplicationContext();
+        new Thread(() -> {
+            try {
+                Config cfg = Config.get(app);
+                cfg.refresh();
+                java.io.File copy = cfg.export();
+                Log.i("cleartv", "watch: weekly export " + (copy == null ? "failed" : copy.getPath()));
+                if (copy != null) {
+                    exportFailedAt = 0;
+                    prefs(app).edit().putLong("export.at", now).apply();
+                } else {
+                    exportFailedAt = System.currentTimeMillis();
+                }
+            } catch (RuntimeException e) {
+                exportFailedAt = System.currentTimeMillis();
+                Log.w("cleartv", "watch: weekly export", e);
+            } finally {
+                exporting = false;
+            }
+        }, "watch-export").start();
     }
 
     private static final long AGAIN_MS = 5 * 60_000L;
@@ -151,45 +173,62 @@ final class Watch {
 
     /** Blocks (up to {@link #VPN_GRACE_MS} when the filter is down): not on the UI thread. */
     static State check(Context c, boolean wait) {
+        PackageManager pm = c.getPackageManager();
+        List<ApplicationInfo> apps = pm.getInstalledApplications(ANY);
+        Set<String> installed = new HashSet<>();
+        Set<String> disabledNow = new HashSet<>();
+        for (ApplicationInfo a : apps) {
+            installed.add(a.packageName);
+            if (disabled(pm, a.packageName)) disabledNow.add(a.packageName);
+        }
+        boolean filter = installed.contains(FILTER) && !disabledNow.contains(FILTER);
+        boolean vpn = !filter || tunnel();
+        if (filter && !vpn && wait) {
+            Filter.wake(c);
+            SystemClock.sleep(VPN_GRACE_MS);
+            vpn = tunnel();
+        }
+        if (Adb.allowed(c)) Adb.keep(c);
+        boolean adb = Settings.Global.getInt(c.getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1;
+        // Re-read expected under LOCK only for the fast merge/save so accept() on the UI thread
+        // never blocks behind the 90-second VPN grace sleep or package queries.
+        Set<String> backSet = new HashSet<>();
+        int off = 0;
+        Set<String> expected;
         synchronized (LOCK) {
-            PackageManager pm = c.getPackageManager();
             SharedPreferences p = prefs(c);
-            Set<String> expected = new HashSet<>(p.getStringSet("expected", Collections.<String>emptySet()));
-            List<ApplicationInfo> apps = pm.getInstalledApplications(ANY);
-            Set<String> installed = new HashSet<>();
-            for (ApplicationInfo a : apps) {
-                installed.add(a.packageName);
-                if (disabled(pm, a.packageName)) expected.add(a.packageName); // newly switched off
-            }
-            expected.retainAll(installed); // an app that is gone is no longer watched
-            List<String> back = new ArrayList<>(), backPkgs = new ArrayList<>();
-            int off = 0;
+            expected = new HashSet<>(p.getStringSet("expected", Collections.<String>emptySet()));
+            expected.addAll(disabledNow);
+            expected.retainAll(installed);
             for (String pkg : expected) {
-                if (disabled(pm, pkg)) {
-                    off++;
-                } else {
-                    backPkgs.add(pkg);
-                    back.add(label(pm, pkg));
-                }
+                if (disabledNow.contains(pkg)) off++;
+                else backSet.add(pkg);
             }
-            Collections.sort(back, String.CASE_INSENSITIVE_ORDER);
-            boolean filter = installed.contains(FILTER) && !disabled(pm, FILTER);
-            boolean vpn = !filter || tunnel();
-            if (filter && !vpn && wait) {
-                Filter.wake(c);
-                SystemClock.sleep(VPN_GRACE_MS);
-                vpn = tunnel();
+        }
+        List<String> backPkgs = new ArrayList<>(backSet);
+        List<String> back = new ArrayList<>(backPkgs.size());
+        for (String pkg : backPkgs) back.add(label(pm, pkg));
+        Collections.sort(back, String.CASE_INSENSITIVE_ORDER);
+        long at = System.currentTimeMillis();
+        synchronized (LOCK) {
+            SharedPreferences p = prefs(c);
+            // Re-merge in case accept() ran while we resolved labels.
+            Set<String> cur = new HashSet<>(p.getStringSet("expected", Collections.<String>emptySet()));
+            cur.addAll(disabledNow);
+            cur.retainAll(installed);
+            backPkgs.retainAll(cur);
+            if (backPkgs.size() != back.size()) {
+                back.clear();
+                for (String pkg : backPkgs) back.add(label(pm, pkg));
+                Collections.sort(back, String.CASE_INSENSITIVE_ORDER);
             }
-            if (Adb.allowed(c)) Adb.keep(c);
-            boolean adb = Settings.Global.getInt(c.getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1;
-            long at = System.currentTimeMillis();
-            p.edit().putStringSet("expected", expected)
+            p.edit().putStringSet("expected", cur)
                     .putString("back", android.text.TextUtils.join("\n", back))
                     .putString("backPkgs", android.text.TextUtils.join("\n", backPkgs))
                     .putInt("off", off).putBoolean("filter", filter).putBoolean("vpn", vpn)
                     .putBoolean("adb", adb).putLong("at", at).apply();
-            return new State(back, backPkgs, off, filter, vpn, adb, at);
         }
+        return new State(back, backPkgs, off, filter, vpn, adb, at);
     }
 
     /** "Leave it": the apps switched on again stay on and are no longer reported. */

@@ -7,9 +7,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
  * Options › Weather: the weather at the place set in home.conf ({@link #LAT}, {@link #LON}) from
@@ -21,10 +27,48 @@ import java.util.List;
  */
 final class Weather {
     /** home.conf keys of the place, in decimal degrees (e.g. {@code weather.lat=52.52}). */
-    static final String LAT = "weather.lat", LON = "weather.lon";
+    static final String LAT = "weather.lat", LON = "weather.lon", PLACE = "weather.place";
     static final String HOST = "https://api.open-meteo.com/v1/forecast";
+    static final String GEO_HOST = "https://geocoding-api.open-meteo.com/v1/search";
     /** Today and the next three days. */
     static final int DAYS = 4;
+
+    /** Rounds a coordinate to ~1 km (two decimals), matching what leaves the TV. */
+    static String coord(double v) {
+        return String.format(Locale.ROOT, "%.2f", v);
+    }
+
+    /** One place returned by Open-Meteo's Geocoding API (Options › Weather location). */
+    static final class Place {
+        final String name, region, country, countryCode;
+        final double lat, lon;
+
+        Place(String name, String region, String country, String countryCode, double lat, double lon) {
+            this.name = name;
+            this.region = region;
+            this.country = country;
+            this.countryCode = countryCode;
+            this.lat = lat;
+            this.lon = lon;
+        }
+
+        /** Full line for the picker sheet, e.g. "Munich, Bavaria, Germany". */
+        String label() {
+            StringBuilder b = new StringBuilder(name);
+            if (!region.isEmpty() && !region.equalsIgnoreCase(name)) b.append(", ").append(region);
+            if (!country.isEmpty() && !country.equalsIgnoreCase(name) && !country.equalsIgnoreCase(region)) {
+                b.append(", ").append(country);
+            }
+            return b.toString();
+        }
+
+        /** Short label saved in home.conf (weather.place), e.g. "Munich, DE". */
+        String shortName() {
+            if (!countryCode.isEmpty()) return name + ", " + countryCode;
+            if (!country.isEmpty() && !country.equalsIgnoreCase(name)) return name + ", " + country;
+            return name;
+        }
+    }
 
     /**
      * The request for a place, or null when there is no valid place (then nothing is fetched).
@@ -288,18 +332,62 @@ final class Weather {
         return c.getSharedPreferences("weather", Context.MODE_PRIVATE);
     }
 
-    /** The saved answer. One from version 2.0 has no days: fetch again at once for them. */
-    static Now load(Context c) {
-        Now n = Now.decode(prefs(c).getString("now", null));
+    /** The saved answer for {@code url}, or null if missing, stale-format, or for another place. */
+    static Now load(Context c, String url) {
+        if (url == null) return null;
+        SharedPreferences p = prefs(c);
+        if (!url.equals(p.getString("url", null))) return null;
+        Now n = Now.decode(p.getString("now", null));
         return n == null || n.days.length == 0 ? null : n;
     }
 
-    static void save(Context c, Now now) {
-        prefs(c).edit().putString("now", now.encode()).apply();
+    static void save(Context c, String url, Now now) {
+        prefs(c).edit().putString("url", url).putString("now", now.encode()).apply();
     }
 
     /** Blocks for up to twice {@link #TIMEOUT_MS}: call it off the UI thread. */
     static Now fetch(String url) throws IOException {
+        String body = httpGet(url, MAX_BYTES);
+        Now now = parse(body, System.currentTimeMillis());
+        if (now == null) throw new IOException("answer without the current weather");
+        return now;
+    }
+
+    /** Searches places by city name via Open-Meteo Geocoding API (no key, no account). Off UI thread. */
+    static List<Place> search(String query, String language) throws IOException {
+        List<Place> out = new ArrayList<>();
+        String q = query == null ? "" : query.trim();
+        if (q.isEmpty()) return out;
+        StringBuilder u = new StringBuilder(GEO_HOST)
+                .append("?name=").append(URLEncoder.encode(q, "UTF-8"))
+                .append("&count=8&format=json");
+        if (language != null && !language.isEmpty()) {
+            u.append("&language=").append(URLEncoder.encode(language, "UTF-8"));
+        }
+        String body = httpGet(u.toString(), 64 * 1024);
+        try {
+            JSONObject root = new JSONObject(body);
+            JSONArray results = root.optJSONArray("results");
+            if (results == null) return out;
+            for (int i = 0; i < results.length(); i++) {
+                JSONObject o = results.optJSONObject(i);
+                if (o == null) continue;
+                String name = o.optString("name", "").trim();
+                double lat = o.optDouble("latitude", Double.NaN);
+                double lon = o.optDouble("longitude", Double.NaN);
+                if (name.isEmpty() || Double.isNaN(lat) || Double.isNaN(lon)
+                        || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+                out.add(new Place(name, o.optString("admin1", "").trim(),
+                        o.optString("country", "").trim(),
+                        o.optString("country_code", "").trim(), lat, lon));
+            }
+        } catch (JSONException e) {
+            throw new IOException("bad geocoding answer", e);
+        }
+        return out;
+    }
+
+    private static String httpGet(String url, int maxBytes) throws IOException {
         HttpURLConnection http = (HttpURLConnection) new URL(url).openConnection();
         http.setConnectTimeout(TIMEOUT_MS);
         http.setReadTimeout(TIMEOUT_MS);
@@ -312,12 +400,10 @@ final class Weather {
             try (InputStream in = http.getInputStream()) {
                 for (int n; (n = in.read(buf)) > 0; ) {
                     out.write(buf, 0, n);
-                    if (out.size() > MAX_BYTES) throw new IOException("answer too long");
+                    if (out.size() > maxBytes) throw new IOException("answer too long");
                 }
             }
-            Now now = parse(new String(out.toByteArray(), StandardCharsets.UTF_8), System.currentTimeMillis());
-            if (now == null) throw new IOException("answer without the current weather");
-            return now;
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
         } finally {
             http.disconnect();
         }

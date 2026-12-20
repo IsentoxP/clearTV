@@ -69,7 +69,7 @@ The list is built on your computer and pushed to the TV as one file:
 - `data/blocklists/extra-hosts.txt`: telemetry, update and ad servers read out of
   Fire OS's own system apps,
 - `data/blocklists/alexa-hosts.txt`, only with `ALEXA=0`,
-- minus `data/blocklists/allow-hosts.txt` (keeps `api.open-meteo.com` reachable for weather).
+- minus `data/blocklists/allow-hosts.txt` (keeps `api.open-meteo.com` and `geocoding-api.open-meteo.com` reachable for weather).
 
 With `PRIME=1` (the default), Prime Video's video CDN and Amazon's push service
 are left out, because Prime Video does not start without them. The TV never

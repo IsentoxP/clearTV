@@ -1,10 +1,12 @@
 package tv.cleartv.home;
 
+import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -97,7 +99,9 @@ final class Sheet {
         f.setSingleLine();
         f.setText(text);
         f.setSelectAllOnFocus(true);
-        f.setTextColor(Ui.TEXT);
+        int ink = Ui.ink(accent);
+        f.setTextColor(Ui.focused(ink, Ui.TEXT));
+        f.setHintTextColor(Ui.focused((ink & 0x00FFFFFF) | 0x80000000, Ui.FAINT));
         f.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 17);
         f.setTypeface(Ui.MEDIUM);
         f.setBackground(Ui.round(0x1FFFFFFF, Ui.dp(c, 18)));
@@ -167,14 +171,35 @@ final class Sheet {
 
     /** Closes every sheet that is open, as HOME should. */
     static void closeAll() {
-        for (Sheet s : new ArrayList<>(OPEN)) s.dialog.dismiss();
+        for (Sheet s : new ArrayList<>(OPEN)) s.dismiss();
         OPEN.clear();
     }
 
+    /** Closes sheets belonging to {@code c}, before that Activity is destroyed. */
+    static void closeFor(Context c) {
+        for (Sheet s : new ArrayList<>(OPEN)) {
+            if (s.c == c) s.dismiss();
+        }
+    }
+
+    void dismiss() {
+        OPEN.remove(this);
+        try {
+            if (dialog.isShowing()) dialog.dismiss();
+        } catch (IllegalArgumentException ignored) {
+            // window already detached by Android during Activity teardown
+        }
+    }
+
     void show() {
-        OPEN.add(this);
+        if (c instanceof Activity && (((Activity) c).isFinishing() || ((Activity) c).isDestroyed())) return;
         dialog.setOnDismissListener(d -> OPEN.remove(this));
-        dialog.show();
+        try {
+            dialog.show();
+        } catch (WindowManager.BadTokenException ignored) {
+            return;
+        }
+        OPEN.add(this);
         if (list.getChildCount() > 0) list.getChildAt(0).requestFocus();
     }
 }

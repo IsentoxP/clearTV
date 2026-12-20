@@ -197,6 +197,7 @@ final class Config {
     private static Config instance;
 
     final File dir;
+    private final boolean externalDir;
     private final File file;
     /** The app's media folder, /sdcard/Android/media/tv.cleartv.home: adb can write there. */
     private final File shared;
@@ -208,21 +209,31 @@ final class Config {
     private int version;
     private long visits;
 
-    static Config get(Context c) {
-        if (instance == null) instance = new Config(c.getApplicationContext());
+    private static File firstMedia(Context c) {
+        File[] media = c.getExternalMediaDirs();
+        return (media != null && media.length > 0 && media[0] != null) ? media[0] : null;
+    }
+
+    static synchronized Config get(Context c) {
+        Context app = c.getApplicationContext();
+        if (instance == null
+                || (!instance.externalDir && app.getExternalFilesDir(null) != null)
+                || (instance.shared == null && firstMedia(app) != null)) {
+            instance = new Config(app);
+        }
         return instance;
     }
 
     private Config(Context c) {
         File external = c.getExternalFilesDir(null);
-        dir = external != null ? external : c.getFilesDir();
+        externalDir = external != null;
+        dir = externalDir ? external : c.getFilesDir();
         file = new File(dir, FILE);
         // Fire OS 8 (Android 11) hides /sdcard/Android/data/<pkg> from adb, so nothing can be
         // pushed into the app's own folder. The app's media folder is still writable by adb,
         // so it is used as a second source: wallpapers are read from it, and a settings file
         // pushed there is merged in once.
-        File[] media = c.getExternalMediaDirs();
-        shared = (media != null && media.length > 0 && media[0] != null) ? media[0] : null;
+        shared = firstMedia(c);
         sharedFile = shared == null ? null : new File(shared, FILE);
         appliedFile = new File(dir, FILE + ".applied");
         refresh();
@@ -233,12 +244,21 @@ final class Config {
         return version;
     }
 
-    void refresh() {
+    synchronized void refresh() {
         long sig = signature();
         if (sig == signature) return;
+        Map<String, String> loaded = null;
+        if (file.isFile()) {
+            loaded = parse(file);
+            if (loaded == null) {
+                // Transient read error: keep prior values in memory instead of wiping home.conf.
+                signature = Long.MIN_VALUE;
+                return;
+            }
+        }
         signature = sig;
         values.clear();
-        if (file.isFile()) read();
+        if (loaded != null) values.putAll(loaded);
         mergeShared();
         version++;
     }
@@ -272,8 +292,13 @@ final class Config {
     private void mergeShared() {
         if (sharedFile == null || !sharedFile.isFile()) return;
         Map<String, String> incoming = parse(sharedFile);
+        if (incoming == null) {
+            signature = Long.MIN_VALUE;
+            return;
+        }
         if (incoming.isEmpty()) return;
-        if (incoming.equals(parse(appliedFile))) return;
+        Map<String, String> applied = appliedFile.isFile() ? parse(appliedFile) : null;
+        if (applied != null && incoming.equals(applied)) return;
         Map<String, String> merged = new LinkedHashMap<>(values);
         merged.putAll(incoming);
         // The marker goes first and is taken back if the settings cannot be saved, so an import
@@ -292,15 +317,17 @@ final class Config {
         signature = signature();
     }
 
-    private void read() {
-        values.putAll(parse(file));
-    }
-
+    /** Parses a key=value file, stripping any UTF-8 BOM. Returns null on I/O error. */
     private static Map<String, String> parse(File f) {
         Map<String, String> out = new LinkedHashMap<>();
         try (BufferedReader r = new BufferedReader(
                 new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
+            boolean first = true;
             for (String line; (line = r.readLine()) != null; ) {
+                if (first) {
+                    first = false;
+                    if (!line.isEmpty() && line.charAt(0) == '\uFEFF') line = line.substring(1);
+                }
                 line = line.trim();
                 int eq = line.indexOf('=');
                 if (line.startsWith("#") || eq <= 0) continue;
@@ -308,6 +335,7 @@ final class Config {
             }
         } catch (IOException e) {
             Log.w("cleartv", "could not read " + f, e);
+            return null;
         }
         return out;
     }
@@ -323,45 +351,61 @@ final class Config {
      */
     File export() {
         if (shared == null || (!shared.isDirectory() && !shared.mkdirs())) return null;
+        Map<String, String> snapshot;
+        synchronized (this) {
+            snapshot = new LinkedHashMap<>(values);
+        }
         File copy = new File(shared, EXPORT);
         String when = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT).format(new java.util.Date());
-        return writeSettings(copy, values, "# exported " + when + "\n") ? copy : null;
+        return writeSettings(copy, snapshot, "# exported " + when + "\n") ? copy : null;
     }
 
     private static boolean writeSettings(File target, Map<String, String> settings) {
         return writeSettings(target, settings, "");
     }
 
+    private static String singleLine(String s) {
+        return s.replace('\r', ' ').replace('\n', ' ').trim();
+    }
+
     private static boolean writeSettings(File target, Map<String, String> settings, String note) {
-        File tmp = new File(target.getParentFile(), target.getName() + ".tmp");
+        File parent = target.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+            Log.w("cleartv", "could not create " + parent);
+            return false;
+        }
+        File tmp = new File(parent, target.getName() + ".tmp");
         try (Writer w = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
             w.write("# clearTV home. Edit on the TV (Options) or here; unknown keys are kept.\n");
             w.write(note);
             for (Map.Entry<String, String> e : settings.entrySet()) {
-                w.write(e.getKey() + "=" + e.getValue() + "\n");
+                w.write(singleLine(e.getKey()) + "=" + singleLine(e.getValue()) + "\n");
             }
         } catch (IOException e) {
             Log.w("cleartv", "could not write " + tmp, e);
+            tmp.delete();
             return false;
         }
         if (tmp.renameTo(target)) return true;
+        tmp.delete();
         Log.w("cleartv", "could not replace " + target);
         return false;
     }
 
-    String get(String key, String fallback) {
+    synchronized String get(String key, String fallback) {
         String v = values.get(key);
         return v == null || v.isEmpty() ? fallback : v;
     }
 
-    String get(Choice c) {
+    synchronized String get(Choice c) {
         String v = values.get(c.key);
         return v != null && Arrays.asList(c.values).contains(v) ? v : c.fallback;
     }
 
-    void set(String key, String value) {
-        if (value == null || value.isEmpty()) values.remove(key);
-        else values.put(key, value);
+    synchronized void set(String key, String value) {
+        String clean = value == null ? null : singleLine(value);
+        if (clean == null || clean.isEmpty()) values.remove(key);
+        else values.put(key, clean);
         version++;
         save();
     }
@@ -379,7 +423,7 @@ final class Config {
     }
 
     /** Every key=value with this prefix in one string, to notice when any of them changes. */
-    String joined(String prefix) {
+    synchronized String joined(String prefix) {
         StringBuilder out = new StringBuilder();
         for (Map.Entry<String, String> e : values.entrySet()) {
             if (e.getKey().startsWith(prefix)) out.append(e.getKey()).append('=').append(e.getValue()).append('\n');
@@ -387,7 +431,7 @@ final class Config {
         return out.toString();
     }
 
-    void removePrefix(String... prefixes) {
+    synchronized void removePrefix(String... prefixes) {
         for (Iterator<String> it = values.keySet().iterator(); it.hasNext(); ) {
             String k = it.next();
             for (String p : prefixes) {

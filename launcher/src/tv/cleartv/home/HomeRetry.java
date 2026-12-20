@@ -3,7 +3,7 @@ package tv.cleartv.home;
 /** Retains one HOME request until the repeat window ends. Times are monotonic uptime. */
 final class HomeRetry {
     private static final long REPEAT_MS = 1000;
-    private long lastLaunch;
+    private long lastLaunch = -REPEAT_MS;
     private boolean pending;
 
     void request() {

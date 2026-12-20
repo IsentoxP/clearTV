@@ -18,6 +18,11 @@ final class Saver extends FrameLayout {
     private final LinearLayout weatherRow;
     private final WeatherView.Icon icon;
     private boolean on;
+    private Runnable onDismiss;
+
+    void onDismiss(Runnable r) {
+        onDismiss = r;
+    }
 
     Saver(Context c) {
         super(c);
@@ -87,6 +92,9 @@ final class Saver extends FrameLayout {
 
     @Override
     public boolean onTouchEvent(android.view.MotionEvent e) {
+        if (on && e.getAction() == android.view.MotionEvent.ACTION_DOWN && onDismiss != null) {
+            onDismiss.run();
+        }
         return true;
     }
 }

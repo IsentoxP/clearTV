@@ -73,7 +73,10 @@ final class Aurora extends View implements Choreographer.FrameCallback {
         to = next;
         fadeStart = SystemClock.uptimeMillis();
         animate = animating();
-        if (!animate) shown = to;
+        if (!animate) {
+            from = to;
+            shown = to;
+        }
         invalidate();
     }
 
@@ -133,7 +136,7 @@ final class Aurora extends View implements Choreographer.FrameCallback {
         }
         long now = SystemClock.uptimeMillis();
         lastDraw = now;
-        float fade = Math.min(1f, (now - fadeStart) / (float) FADE_MS);
+        float fade = animate ? Math.min(1f, (now - fadeStart) / (float) FADE_MS) : 1f;
         fade = fade * fade * (3f - 2f * fade);
         int[] colors = new int[to.length];
         for (int i = 0; i < colors.length; i++) colors[i] = AuroraPalette.mix(from[i], to[i], fade);
