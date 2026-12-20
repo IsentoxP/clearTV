@@ -1,22 +1,18 @@
 <div align="center">
 
-<br>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/hero-light.png">
+  <img src="docs/images/hero-light.png" alt="clearTV — A calm Liquid Glass home for Fire TV" width="100%">
+</picture>
 
-<img src="docs/images/logo.svg" alt="clearTV Logo" width="84" height="84">
-
-# clearTV
-
-**A calm, ad-free Fire TV home screen inspired by iOS “Liquid Glass”.**<br>
-Paired with reversible system debloat and on-device DNS filtering — no root required.
+<br><br>
 
 <p>
-  <img src="https://img.shields.io/badge/Version-3.2-2a5c53?style=flat-square&labelColor=182725" alt="Version 3.2">
-  <a href="https://github.com/IsentoxP/clearTV/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/IsentoxP/clearTV/build.yml?style=flat-square&label=CI%20Build&labelColor=182725" alt="CI Build"></a>
-  <img src="https://img.shields.io/badge/Fire%20OS-7%E2%80%938-3b6978?style=flat-square&labelColor=182725" alt="Fire OS 7–8">
-  <img src="https://img.shields.io/badge/Tested-Android%2011%20%C2%B7%201080p-486370?style=flat-square&labelColor=182725" alt="Tested Android 11 · 1080p">
-  <img src="https://img.shields.io/badge/Root-Not%20required-2e7d5b?style=flat-square&labelColor=182725" alt="Root not required">
-  <img src="https://img.shields.io/badge/App-~1%20MB%20%C2%B7%20Pure%20Java-395254?style=flat-square&labelColor=182725" alt="App ~1 MB · Pure Java">
-  <img src="https://img.shields.io/badge/License-GPL--3.0-2d596b?style=flat-square&labelColor=182725" alt="GPL-3.0 License">
+  <a href="https://github.com/IsentoxP/clearTV/releases/latest"><img src="https://img.shields.io/github/v/release/IsentoxP/clearTV?style=flat-square&label=Release&color=4e6b8a&labelColor=131b26" alt="Latest Release"></a>
+  <a href="https://github.com/IsentoxP/clearTV/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/IsentoxP/clearTV/build.yml?style=flat-square&label=CI%20Build&labelColor=131b26" alt="CI Build"></a>
+  <img src="https://img.shields.io/badge/Fire%20OS-7%E2%80%938%20%C2%B7%20No%20Root-3e5875?style=flat-square&labelColor=131b26" alt="Fire OS 7–8 · No Root">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-49627d?style=flat-square&labelColor=131b26" alt="GPL-3.0 License"></a>
 </p>
 
 <p>
@@ -29,10 +25,22 @@ Paired with reversible system debloat and on-device DNS filtering — no root re
 
 <br>
 
-<img src="docs/images/home.jpg" alt="clearTV home screen: large glass clock, weather, dock with accent-tinted app logos" width="900">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/accents-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/accents-light.png">
+  <img src="docs/images/accents-light.png" alt="Daily Shifting Accents: Slate Blue, Petrol, Lavender, Terracotta" width="100%">
+</picture>
 
-<sub>Home screen · “Nebula in the accent” wallpaper · Accent-tinted monochrome app logos · HDMI inputs right below the dock</sub>
+<sub><b>Daily Shifting Accents</b> — “Nebula in the accent” shifts softly every morning across 6 calm palettes, alongside built-in scenes (<i>Ocean</i>, <i>Sunset</i>, <i>Nebula</i>, <i>Forest</i>, <i>Graphite</i>, <i>Slate</i>) and custom wallpapers</sub>
 
+</div>
+
+<br>
+
+<div align="center">
+  <img src="docs/images/demo.gif" alt="clearTV in motion: spring-physics dock, Liquid Glass focus lens, and 4-day glass weather forecast" width="880">
+  <br>
+  <sub><b>In motion</b> — critically damped spring dock, half-res CPU refraction lens, and 4-day Open-Meteo glass forecast</sub>
 </div>
 
 <br>
@@ -50,14 +58,6 @@ Paired with reversible system debloat and on-device DNS filtering — no root re
 
 <br>
 
-<div align="center">
-  <img src="docs/images/demo.gif" alt="clearTV in motion: spring-physics dock, Liquid Glass focus lens, and 4-day glass weather forecast" width="860">
-  <br>
-  <sub><b>In motion</b> — critically damped spring dock, half-res CPU refraction lens, and 4-day Open-Meteo glass forecast</sub>
-</div>
-
-<br>
-
 <table>
   <tr>
     <td align="center" width="25%">
@@ -66,7 +66,7 @@ Paired with reversible system debloat and on-device DNS filtering — no root re
     </td>
     <td align="center" width="25%">
       <strong>~1 MB · 0 Libraries</strong><br>
-      <sub>Pure Java · ~10 ms dock · 0 redraws while idle</sub>
+      <sub>Pure Java · ~9 ms dock · 0 redraws while idle</sub>
     </td>
     <td align="center" width="25%">
       <strong>No Root</strong><br>
