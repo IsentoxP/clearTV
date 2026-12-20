@@ -114,7 +114,8 @@
             android:name=".Guard"
             android:exported="true"
             android:label="@string/guard_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:process=":guard">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
             </intent-filter>
@@ -122,5 +123,11 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/guard" />
         </service>
+
+        <provider
+            android:name=".GuardBridge"
+            android:authorities="tv.cleartv.home.guard"
+            android:exported="false"
+            android:process=":guard" />
     </application>
 </manifest>

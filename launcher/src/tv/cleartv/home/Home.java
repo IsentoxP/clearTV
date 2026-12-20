@@ -49,6 +49,9 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class Home extends Activity {
     /** How long Menu is held to open Options while the child lock is on. */
@@ -59,6 +62,7 @@ public final class Home extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ExecutorService wallIo = Executors.newSingleThreadExecutor();
     private final ExecutorService colorIo = Executors.newSingleThreadExecutor();
     private final List<TextView> chips = new ArrayList<>();
     /** Opens Art mode; shown only with Options › Art mode on. */
@@ -71,10 +75,10 @@ public final class Home extends Activity {
     private int applied = -1, appsGeneration;
     /** The accent apply() used: "Changing" turns to the next colour while the screen stays open. */
     private int appliedAccent;
-    /** Whether the home screen is the resumed activity; Guard reads it on the same main thread. */
-    static boolean inFront;
-    /** The resumed home screen, for {@link #woke}; null while another screen is in front. */
+    /** The resumed home screen, for {@link #refreshWatch}; null while another screen is in front. */
     private static Home current;
+    /** elapsedRealtime of the last screen-on reported by Guard, 0 once acted on. */
+    private long lastWokeAt;
     /** A wake older than this is not acted on: Home was resumed for another reason. */
     private static final long WAKE_WINDOW_MS = 10_000;
     private final Runnable idle = this::idleInput;
@@ -123,6 +127,22 @@ public final class Home extends Activity {
     private Tile moving;
     private String wallKey, glassKey;
     private boolean glassLoading;
+    /** Preloaded wallpaper + glass from onCreate(); applied before Frame 1 if already ready. */
+    private Future<WallReady> preWall;
+    private AtomicBoolean preWallApplied, preGlassApplied;
+
+    private static final class WallReady {
+        final String key, glassKey;
+        final Bitmap bitmap;
+        final Glass.Source source;
+
+        WallReady(String key, String glassKey, Bitmap bitmap, Glass.Source source) {
+            this.key = key;
+            this.glassKey = glassKey;
+            this.bitmap = bitmap;
+            this.source = source;
+        }
+    }
     private int rootColor = 1, tintColor = 1, shadeColor = 1;
     private long auroraGlassAt;
     private String backgroundMode;
@@ -162,6 +182,14 @@ public final class Home extends Activity {
         @Override
         public void onReceive(Context c, Intent i) {
             tick();
+        }
+    };
+
+    private final BroadcastReceiver wokeReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            lastWokeAt = i.getLongExtra(Guard.EXTRA_WOKE_AT, SystemClock.elapsedRealtime());
+            woke();
         }
     };
 
@@ -276,6 +304,7 @@ public final class Home extends Activity {
                 : io.submit(() -> Recent.times(this));
         tv = (TvInputManager) getSystemService(Context.TV_INPUT_SERVICE);
         setContentView(build());
+        if (!"visit".equals(cfg.get(Config.ROTATE))) preloadWall();
 
         IntentFilter f = new IntentFilter();
         f.addAction(Intent.ACTION_PACKAGE_ADDED);
@@ -285,8 +314,9 @@ public final class Home extends Activity {
         registerReceiver(packages, f);
         if (tv != null) tv.registerCallback(inputWatch, ui);
         firstApps(catalog, times);
+        finishPreloadWall();
         loadInputs();
-        loadIconPacks();
+        ui.post(this::loadIconPacks);
     }
 
     private void loadIconPacks() {
@@ -297,10 +327,9 @@ public final class Home extends Activity {
     }
 
     /**
-     * Waits for the app list and loads the art of the tiles that fit on screen, so the first
-     * frame is complete. After a cold start that frame is what people see first: loading in the
-     * background drew the Inputs row alone, focused HDMI 1 for ~0.3 s, then popped the apps and
-     * their banners in.
+     * Waits for the app list so the first frame already has the Apps row and focuses its first
+     * tile, then gives the visible tiles a short window (up to 250 ms) to finish loading from
+     * cache so Frame 1 is complete without stalling on a cold cache miss.
      */
     private void firstApps(Future<List<Item>> catalog, Future<Map<String, Long>> times) {
         artState = artState();
@@ -315,30 +344,110 @@ public final class Home extends Activity {
             loadApps(null);
             return;
         }
+        if (!IconPack.OFF.equals(cfg.get(IconPack.KEY, IconPack.OFF))) return;
         int fit = getResources().getDisplayMetrics().widthPixels / (cardSize()[0] + dp(16)) + 1;
         boolean cornerIcon = "afterglow".equals(cfg.get(Config.TILE_STYLE));
         List<Item> first = new ArrayList<>();
         List<Runnable> jobs = new ArrayList<>();
-        // A chosen icon pack is read by parsing its whole appfilter; the first frame does not wait
-        // for that, and its tiles load their art as they are drawn, like every later tile.
-        if (!IconPack.OFF.equals(cfg.get(IconPack.KEY, IconPack.OFF))) return;
         for (Item it : Catalog.visible(cfg, Catalog.APPS, apps.all, recentFor(Catalog.APPS))) {
             if (fit-- <= 0) break;
             first.add(it);
             jobs.add(artJob(it, cornerIcon));
         }
+        if (first.isEmpty()) return;
+        for (Item it : first) it.artRequested = true;
+        Future<?> done = io.submit(() -> {
+            for (int i = 0; i < jobs.size(); i++) {
+                jobs.get(i).run();
+                Item it = first.get(i);
+                cardColor(it);
+                ui.post(() -> {
+                    if (isDestroyed()) return;
+                    for (Row row : new Row[] {apps, allApps}) {
+                        ViewGroup tiles = row.tiles();
+                        for (int j = 0; j < tiles.getChildCount(); j++) {
+                            View v = tiles.getChildAt(j);
+                            if (v instanceof Tile && ((Tile) v).item == it) v.invalidate();
+                        }
+                    }
+                    if (focusedItem() == it) focusBackground(it);
+                });
+            }
+        });
         try {
-            io.submit(() -> {
-                for (Runnable job : jobs) job.run();
-                for (Item it : first) cardColor(it);
-            }).get();
-        } catch (ExecutionException e) {
-            return; // the tiles load their art as they are drawn
+            done.get(250, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException ignored) {
+            // Remaining tiles invalidate themselves on ui as io finishes them.
+        } catch (ExecutionException ignored) {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return;
         }
-        for (Item it : first) it.artRequested = true;
+    }
+
+    /** Starts loading the wallpaper + glass cache in parallel with Catalog.apps() during onCreate(). */
+    private void preloadWall() {
+        String mode = cfg.get(Config.BACKGROUND);
+        if ("aurora".equals(mode)) return;
+        Walls walls = new Walls(cfg);
+        String key = walls.key, bent = walls.glassKey();
+        if (key == null || bent == null) return;
+        wallKey = key;
+        glassKey = bent;
+        glassLoading = true;
+        AtomicBoolean wallApplied = new AtomicBoolean();
+        AtomicBoolean glassApplied = new AtomicBoolean();
+        preWallApplied = wallApplied;
+        preGlassApplied = glassApplied;
+        preWall = wallIo.submit(() -> {
+            Bitmap b = walls.load(this);
+            ui.post(() -> {
+                if (isDestroyed() || !key.equals(wallKey)) return;
+                if (wallApplied.compareAndSet(false, true)) {
+                    wall.setImageBitmap(b);
+                    if (resumed) {
+                        wall.setAlpha(0f);
+                        wall.animate().alpha(1f).setDuration(260).start();
+                    } else {
+                        wall.setAlpha(1f);
+                    }
+                }
+            });
+            Glass.Source s = walls.glass(this, b);
+            ui.post(() -> {
+                if (isDestroyed() || !bent.equals(glassKey)) return;
+                if (glassApplied.compareAndSet(false, true)) {
+                    glassLoading = false;
+                    Glass.set(s, bent);
+                }
+            });
+            return new WallReady(key, bent, b, s);
+        });
+    }
+
+    /** If the cached wallpaper + glass already finished during onCreate(), apply before Frame 1. */
+    private void finishPreloadWall() {
+        Future<WallReady> pending = preWall;
+        AtomicBoolean wallApplied = preWallApplied, glassApplied = preGlassApplied;
+        preWall = null;
+        preWallApplied = null;
+        preGlassApplied = null;
+        if (pending == null) return;
+        try {
+            WallReady r = pending.get(150, TimeUnit.MILLISECONDS);
+            if (r == null) return;
+            if (r.key.equals(wallKey) && wallApplied.compareAndSet(false, true)) {
+                wall.setImageBitmap(r.bitmap);
+                wall.setAlpha(1f);
+            }
+            if (r.glassKey.equals(glassKey) && glassApplied.compareAndSet(false, true)) {
+                glassLoading = false;
+                Glass.set(r.source, r.glassKey);
+            }
+        } catch (TimeoutException | ExecutionException ignored) {
+            // wallIo will deliver via ui.post once ready.
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /** What the tiles' art depends on besides the apps themselves. */
@@ -384,8 +493,7 @@ public final class Home extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
-        inFront = true;
-        Guard.arrived(this);
+        lastWokeAt = Guard.arrived(this, cfg.background());
         Filter.wake(this);
         cfg.refresh();
         Watch.daily(this);
@@ -399,21 +507,21 @@ public final class Home extends Activity {
         f.addAction(Intent.ACTION_TIME_CHANGED);
         f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         registerReceiver(time, f);
+        registerReceiver(wokeReceiver, new IntentFilter(Guard.ACTION_WOKE));
         tick();
         showWatch();
         current = this;
-        if (Guard.wokeAt != 0 && SystemClock.elapsedRealtime() - Guard.wokeAt < WAKE_WINDOW_MS) fadePending = true;
+        if (lastWokeAt != 0 && SystemClock.elapsedRealtime() - lastWokeAt < WAKE_WINDOW_MS) fadePending = true;
         fadeIn();
         if (!wakeInput()) scheduleIdle();
     }
 
     /** Guard saw the screen come on while this screen was already resumed. */
-    static void woke() {
-        if (current == null) return;
-        current.hideSaver();
-        current.fadePending = true;
-        current.fadeIn();
-        if (!current.wakeInput()) current.scheduleIdle();
+    private void woke() {
+        hideSaver();
+        fadePending = true;
+        fadeIn();
+        if (!wakeInput()) scheduleIdle();
     }
 
     /**
@@ -421,11 +529,12 @@ public final class Home extends Activity {
      * instead of staying on the home screen. Returns whether it did.
      */
     private boolean wakeInput() {
-        long at = Guard.wokeAt;
+        long at = lastWokeAt;
         if (at == 0 || SystemClock.elapsedRealtime() - at > WAKE_WINDOW_MS) return false;
-        Guard.wokeAt = 0;
+        lastWokeAt = 0;
+        Guard.clearWoke(this);
         if (!openConfiguredInput("wake")) return false;
-        Guard.shown(); // the input goes on top at once; do not keep the cover up over it
+        Guard.shown(this); // the input goes on top at once; do not keep the cover up over it
         return true;
     }
 
@@ -535,15 +644,15 @@ public final class Home extends Activity {
 
     @Override
     public void onEnterAnimationComplete() {
-        Guard.shown();
+        Guard.shown(this);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         resumed = false;
-        inFront = false;
         if (current == this) current = null;
+        Guard.left(this);
         ui.removeCallbacks(idle);
         ui.removeCallbacks(saverOn);
         saverKey = -1;
@@ -554,6 +663,7 @@ public final class Home extends Activity {
         stopColorAnimation();
         targetColor = 0;
         unregisterReceiver(time);
+        unregisterReceiver(wokeReceiver);
         if (moving != null) stopMoving();
     }
 
@@ -563,6 +673,7 @@ public final class Home extends Activity {
         unregisterReceiver(packages);
         if (tv != null) tv.unregisterCallback(inputWatch);
         io.shutdownNow();
+        wallIo.shutdownNow();
         colorIo.shutdownNow();
         net.shutdownNow();
         super.onDestroy();
@@ -1811,20 +1922,27 @@ public final class Home extends Activity {
         wallKey = key;
         glassKey = bent;
         glassLoading = true;
-        io.execute(() -> {
+        wallIo.execute(() -> {
             Bitmap b = walls.load(this);
+            if (picture) {
+                ui.post(() -> {
+                    if (isDestroyed() || !key.equals(wallKey)) return;
+                    wall.setImageBitmap(b);
+                    if (first && resumed) {
+                        wall.setAlpha(0f);
+                        wall.animate().alpha(1f).setDuration(260).start();
+                    } else if (first) {
+                        wall.setAlpha(1f);
+                    }
+                });
+            }
             Glass.Source source = walls.glass(this, b);
             ui.post(() -> {
                 if (isDestroyed()) return;
-                if (bent.equals(glassKey)) glassLoading = false;
-                if (picture && key.equals(wallKey)) {
-                    wall.setImageBitmap(b);
-                    if (first) {
-                        wall.setAlpha(0f);
-                        wall.animate().alpha(1f).setDuration(260).start();
-                    }
+                if (bent.equals(glassKey)) {
+                    glassLoading = false;
+                    Glass.set(source, bent);
                 }
-                if (bent.equals(glassKey)) Glass.set(source, bent);
             });
         });
     }
@@ -1950,7 +2068,7 @@ public final class Home extends Activity {
     }
 
     private void launch(Intent i, String pkg) {
-        if (Guard.AMAZON.equals(pkg)) Guard.pause();
+        if (Guard.AMAZON.equals(pkg)) Guard.pause(this);
         try {
             // No transition: on a warm start of an app with a trampoline activity, such as
             // Prime Video, the animation showed home again between the two (#169).

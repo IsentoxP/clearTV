@@ -17,8 +17,16 @@ import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -65,6 +73,8 @@ final class Catalog {
         }
     }
 
+    private static final int MONO_CACHE_VER = 1;
+
     /**
      * Loads a banner, plus an icon for Afterglow or when there is no banner. A {@code replacement}
      * (an icon picked for the app, or the icon pack's match) is used instead of the app's own
@@ -73,6 +83,8 @@ final class Catalog {
      */
     static void art(Context c, Item it, boolean cornerIcon, Drawable replacement, boolean themed) {
         if (it.info == null) return;
+        boolean mono = themed && !cornerIcon;
+        if (mono && replacement == null && readMonoCache(c, it)) return;
         boolean wide = replacement != null && isWide(replacement);
         Drawable banner = wide ? replacement : replacement == null ? loadBanner(c, it.info) : null;
         Drawable icon = replacement != null && !wide ? replacement
@@ -81,11 +93,92 @@ final class Catalog {
         Resources r = c.getResources();
         Drawable plate = banner == null && icon != null && !cornerIcon ? Logo.plate(r, icon) : null;
         it.plate = plate;
-        boolean mono = themed && !cornerIcon;
         it.monoSquare = banner == null;
         it.mono = !mono ? null : banner != null ? Logo.monoBanner(banner) : icon != null ? Logo.monoIcon(icon) : null;
         it.banner = banner;
         it.icon = icon;
+        if (mono && replacement == null && it.mono != null) {
+            if (it.backgroundColor == 0 && (banner != null || icon != null)) {
+                it.backgroundColor = FocusColor.from(banner != null ? banner : icon);
+            }
+            writeMonoCache(c, it);
+        }
+    }
+
+    private static long apkStamp(ActivityInfo info) {
+        if (info == null || info.applicationInfo == null || info.applicationInfo.sourceDir == null) return 0;
+        return new File(info.applicationInfo.sourceDir).lastModified();
+    }
+
+    private static int artResKey(ActivityInfo info) {
+        return info.banner * 31 + info.icon;
+    }
+
+    private static File monoCacheFile(Context c, String id) {
+        File dir = c.getCacheDir();
+        if (dir == null) return null;
+        return new File(new File(dir, "mono"), id.replace('/', '_') + ".bin");
+    }
+
+    private static boolean readMonoCache(Context c, Item it) {
+        File f = monoCacheFile(c, it.id);
+        if (f == null || !f.isFile()) return false;
+        long stamp = apkStamp(it.info);
+        if (stamp == 0) return false;
+        int resKey = artResKey(it.info);
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(f), 32768))) {
+            if (in.readInt() != MONO_CACHE_VER) return false;
+            if (in.readLong() != stamp) return false;
+            if (in.readInt() != resKey) return false;
+            int flags = in.readInt();
+            int bg = in.readInt();
+            int w = in.readInt(), h = in.readInt();
+            if (w <= 0 || h <= 0 || w > 512 || h > 512) return false;
+            byte[] buf = new byte[w * h];
+            in.readFully(buf);
+            Bitmap mono = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8);
+            mono.copyPixelsFromBuffer(ByteBuffer.wrap(buf));
+            it.mono = mono;
+            it.monoSquare = (flags & 1) != 0;
+            it.backgroundColor = bg;
+            it.banner = null;
+            it.icon = null;
+            it.plate = null;
+            return true;
+        } catch (IOException | RuntimeException | OutOfMemoryError e) {
+            return false;
+        }
+    }
+
+    private static void writeMonoCache(Context c, Item it) {
+        File f = monoCacheFile(c, it.id);
+        if (f == null) return;
+        long stamp = apkStamp(it.info);
+        if (stamp == 0) return;
+        Bitmap mono = it.mono;
+        if (mono == null || mono.getConfig() != Bitmap.Config.ALPHA_8) return;
+        File parent = f.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return;
+        File tmp = new File(parent, f.getName() + ".tmp");
+        try {
+            int w = mono.getWidth(), h = mono.getHeight();
+            if (mono.getRowBytes() != w) return;
+            byte[] buf = new byte[w * h];
+            mono.copyPixelsToBuffer(ByteBuffer.wrap(buf));
+            try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(tmp), 32768))) {
+                out.writeInt(MONO_CACHE_VER);
+                out.writeLong(stamp);
+                out.writeInt(artResKey(it.info));
+                out.writeInt(it.monoSquare ? 1 : 0);
+                out.writeInt(it.backgroundColor);
+                out.writeInt(w);
+                out.writeInt(h);
+                out.write(buf);
+            }
+            if (!tmp.renameTo(f)) tmp.delete();
+        } catch (IOException | RuntimeException | OutOfMemoryError ignored) {
+            tmp.delete();
+        }
     }
 
     /** Power-of-two sample size that keeps both dimensions at or above {@code maxW}x{@code maxH}. */

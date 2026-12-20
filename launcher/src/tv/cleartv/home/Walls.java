@@ -9,7 +9,16 @@ import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.util.DisplayMetrics;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.Calendar;
 
 /** The still picture behind the home screen and Options, and the glass source made from it. */
@@ -53,8 +62,17 @@ final class Walls {
         return key == null ? null : key + ":" + dim;
     }
 
+    private static final int CACHE_VER = 1;
+    private static final String WALL_KEY = "wall_cache.key";
+    private static final String WALL_IMG = "wall_cache.jpg";
+    private static final String GLASS_BIN = "glass_cache.bin";
+
     /** Slow: off the UI thread. Null when the picture cannot be read. */
     Bitmap load(Context c) {
+        if (key != null) {
+            Bitmap cached = readWallCache(c, key);
+            if (cached != null) return cached;
+        }
         DisplayMetrics m = c.getResources().getDisplayMetrics();
         try {
             Bitmap b;
@@ -78,7 +96,9 @@ final class Walls {
                     b.setPixels(px, 0, w, 0, 0, w, h);
                 }
             }
-            return calm ? calm(b) : b;
+            if (calm) b = calm(b);
+            if (b != null && key != null) writeWallCache(c, key, b);
+            return b;
         } catch (OutOfMemoryError e) {
             return null;
         }
@@ -88,7 +108,109 @@ final class Walls {
     Glass.Source glass(Context c, Bitmap picture) {
         if (picture == null) return null;
         DisplayMetrics m = c.getResources().getDisplayMetrics();
-        return Glass.Source.of(picture, m.widthPixels, m.heightPixels, dim);
+        String gk = glassKey();
+        int expectW = Math.max(1, m.widthPixels / Glass.SCALE);
+        int expectH = Math.max(1, m.heightPixels / Glass.SCALE);
+        if (gk != null) {
+            Glass.Source cached = readGlassCache(c, gk, expectW, expectH);
+            if (cached != null) return cached;
+        }
+        Glass.Source s = Glass.Source.of(picture, m.widthPixels, m.heightPixels, dim);
+        if (gk != null) writeGlassCache(c, gk, s);
+        return s;
+    }
+
+    private static Bitmap readWallCache(Context c, String expectKey) {
+        File dir = c.getCacheDir();
+        if (dir == null) return null;
+        File kf = new File(dir, WALL_KEY), img = new File(dir, WALL_IMG);
+        if (!kf.isFile() || !img.isFile()) return null;
+        try {
+            byte[] kb = new byte[(int) Math.min(kf.length(), 4096)];
+            try (FileInputStream in = new FileInputStream(kf)) {
+                int n = in.read(kb);
+                if (n <= 0 || !expectKey.equals(new String(kb, 0, n, StandardCharsets.UTF_8))) return null;
+            }
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inScaled = false;
+            o.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            return BitmapFactory.decodeFile(img.getPath(), o);
+        } catch (IOException | RuntimeException | OutOfMemoryError e) {
+            return null;
+        }
+    }
+
+    private static void writeWallCache(Context c, String cacheKey, Bitmap b) {
+        File dir = c.getCacheDir();
+        if (dir == null) return;
+        File img = new File(dir, WALL_IMG), imgTmp = new File(dir, WALL_IMG + ".tmp");
+        File kf = new File(dir, WALL_KEY), keyTmp = new File(dir, WALL_KEY + ".tmp");
+        try {
+            try (FileOutputStream out = new FileOutputStream(imgTmp)) {
+                if (!b.compress(Bitmap.CompressFormat.JPEG, 92, out)) {
+                    imgTmp.delete();
+                    return;
+                }
+            }
+            if (!imgTmp.renameTo(img)) {
+                imgTmp.delete();
+                return;
+            }
+            try (FileOutputStream out = new FileOutputStream(keyTmp)) {
+                out.write(cacheKey.getBytes(StandardCharsets.UTF_8));
+            }
+            if (!keyTmp.renameTo(kf)) keyTmp.delete();
+        } catch (IOException | RuntimeException ignored) {
+            imgTmp.delete();
+            keyTmp.delete();
+        }
+    }
+
+    private static Glass.Source readGlassCache(Context c, String expectKey, int expectW, int expectH) {
+        File dir = c.getCacheDir();
+        if (dir == null) return null;
+        File f = new File(dir, GLASS_BIN);
+        if (!f.isFile()) return null;
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(f), 65536))) {
+            if (in.readInt() != CACHE_VER) return null;
+            if (!expectKey.equals(in.readUTF())) return null;
+            int w = in.readInt(), h = in.readInt();
+            if (w != expectW || h != expectH) return null;
+            int n = w * h;
+            byte[] raw = new byte[n * 4];
+            in.readFully(raw);
+            int[] clear = new int[n];
+            ByteBuffer.wrap(raw).asIntBuffer().get(clear);
+            in.readFully(raw);
+            int[] frost = new int[n];
+            ByteBuffer.wrap(raw).asIntBuffer().get(frost);
+            return Glass.Source.fromCache(w, h, clear, frost);
+        } catch (IOException | RuntimeException | OutOfMemoryError e) {
+            return null;
+        }
+    }
+
+    private static void writeGlassCache(Context c, String cacheKey, Glass.Source s) {
+        File dir = c.getCacheDir();
+        if (dir == null) return;
+        File f = new File(dir, GLASS_BIN), tmp = new File(dir, GLASS_BIN + ".tmp");
+        try {
+            int n = s.w * s.h;
+            byte[] raw = new byte[n * 4];
+            try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(tmp), 65536))) {
+                out.writeInt(CACHE_VER);
+                out.writeUTF(cacheKey);
+                out.writeInt(s.w);
+                out.writeInt(s.h);
+                ByteBuffer.wrap(raw).asIntBuffer().put(s.clear);
+                out.write(raw);
+                ByteBuffer.wrap(raw).asIntBuffer().put(s.frost);
+                out.write(raw);
+            }
+            if (!tmp.renameTo(f)) tmp.delete();
+        } catch (IOException | RuntimeException | OutOfMemoryError ignored) {
+            tmp.delete();
+        }
     }
 
     /** Less saturated and a little darker, the way a picture looks through tinted glass. */

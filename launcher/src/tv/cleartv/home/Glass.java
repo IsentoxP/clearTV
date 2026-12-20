@@ -34,6 +34,10 @@ final class Glass {
             this.frost = frost;
         }
 
+        static Source fromCache(int w, int h, int[] clear, int[] frost) {
+            return new Source(w, h, clear, frost);
+        }
+
         /**
          * The source for a picture shown centre-cropped on a {@code screenW}x{@code screenH}
          * screen under a black shade of {@code dim} percent. Slow (tens of ms): off the UI thread.

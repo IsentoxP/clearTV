@@ -11,6 +11,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.PixelFormat;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -60,6 +61,8 @@ import java.util.Locale;
  */
 public final class Guard extends AccessibilityService {
     static final String AMAZON = "com.amazon.tv.launcher";
+    static final String ACTION_WOKE = "tv.cleartv.home.WOKE";
+    static final String EXTRA_WOKE_AT = "woke_at";
     private static final String AMAZON_HOME = "com.amazon.tv.launcher.ui.HomeActivity_vNext";
     private static final long COVER_MAX_MS = 1500;
     private static final long LAUNCH_FALLBACK_MS = 150;
@@ -69,13 +72,15 @@ public final class Guard extends AccessibilityService {
     private static final int TRACE_SIZE = 40;
 
     private static volatile boolean paused;
-    private static Guard running;
+    private static volatile boolean homeInFront;
+    private static volatile int coverBg = 0xFF000000;
+    private static volatile Guard running;
     /**
-     * elapsedRealtime of the last screen-on, 0 once {@link Home} has acted on it. Home reads it to
-     * go on to the {@code wake_input} from home.conf; the resume and the broadcast arrive in either
-     * order, so both sides check.
+     * elapsedRealtime of the last screen-on, 0 once {@link Home} has acted on it. Home reads it
+     * via {@link GuardBridge} to go on to the {@code wake_input} from home.conf; the resume and
+     * the broadcast arrive in either order, so both sides check.
      */
-    static volatile long wokeAt;
+    private static volatile long wokeAt;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable uncover = this::uncover;
@@ -102,20 +107,38 @@ public final class Guard extends AccessibilityService {
             wokeAt = SystemClock.elapsedRealtime();
             handler.removeCallbacks(unseenWake);
             log("screen on");
-            if (Home.inFront) Home.woke();
-            else if (!paused && onAmazonHome) launchWhenCovered();
-            else if (!paused && lastSawHome) handler.postDelayed(unseenWake, UNSEEN_WAKE_MS);
+            if (homeInFront) {
+                sendBroadcast(new Intent(ACTION_WOKE).setPackage(getPackageName())
+                        .putExtra(EXTRA_WOKE_AT, wokeAt));
+            } else if (!paused && onAmazonHome) {
+                launchWhenCovered();
+            } else if (!paused && lastSawHome) {
+                handler.postDelayed(unseenWake, UNSEEN_WAKE_MS);
+            }
         }
     };
 
     /** Lets Amazon's home stay on screen until the user leaves it. */
-    static void pause() {
+    static void pause(Context c) {
+        cancelAlarm(c);
+        GuardBridge.call(c, GuardBridge.PAUSE, null);
+    }
+
+    static void pauseLocal() {
         paused = true;
-        if (running != null) {
-            running.cancelRetry();
-            running.uncover();
-            arrived(running);
+        Guard g = running;
+        if (g != null) {
+            g.handler.post(() -> {
+                if (running != g) return;
+                g.cancelRetry();
+                g.uncover();
+                cancelAlarm(g);
+            });
         }
+    }
+
+    static void unpauseLocal() {
+        paused = false;
     }
 
     static void home(Context c) {
@@ -128,23 +151,66 @@ public final class Guard extends AccessibilityService {
                 launch(c));
     }
 
-    /** Drops a queued launch, so it cannot pull the user back after they opened an app. */
-    static void arrived(Context c) {
+    private static void cancelAlarm(Context c) {
         AlarmManager alarms = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         alarms.cancel(launch(c));
-        if (running != null) {
-            running.clearPreDraw();
-            running.handler.removeCallbacks(running.launch);
-            running.handler.removeCallbacks(running.unseenWake);
+    }
+
+    /** Drops a queued launch and marks Home in front; returns the last screen-on time. */
+    static long arrived(Context c, int bg) {
+        cancelAlarm(c);
+        Bundle b = new Bundle();
+        b.putInt(GuardBridge.EXTRA_BG, bg);
+        Bundle res = GuardBridge.call(c, GuardBridge.ARRIVED, b);
+        return res == null ? 0 : res.getLong(GuardBridge.EXTRA_WOKE_AT, 0);
+    }
+
+    static long arrivedLocal(int bg) {
+        homeInFront = true;
+        if (bg != 0) coverBg = bg;
+        Guard g = running;
+        if (g != null) {
+            g.handler.post(() -> {
+                if (running != g) return;
+                g.clearPreDraw();
+                g.handler.removeCallbacks(g.launch);
+                g.handler.removeCallbacks(g.unseenWake);
+            });
         }
+        return wokeAt;
+    }
+
+    /** Called when our home activity pauses. */
+    static void left(Context c) {
+        GuardBridge.call(c, GuardBridge.LEFT, null);
+    }
+
+    static void leftLocal() {
+        homeInFront = false;
     }
 
     /** Called once our home window is on screen. */
-    static void shown() {
-        if (running != null) {
-            running.handler.removeCallbacks(running.unseenWake);
-            running.uncover();
+    static void shown(Context c) {
+        GuardBridge.call(c, GuardBridge.SHOWN, null);
+    }
+
+    static void shownLocal() {
+        Guard g = running;
+        if (g != null) {
+            g.handler.post(() -> {
+                if (running != g) return;
+                g.handler.removeCallbacks(g.unseenWake);
+                g.uncover();
+            });
         }
+    }
+
+    static void clearWoke(Context c) {
+        GuardBridge.call(c, GuardBridge.CLEAR_WOKE, null);
+    }
+
+    static void clearWokeLocal() {
+        wokeAt = 0;
     }
 
     private static PendingIntent launch(Context c) {
@@ -156,13 +222,13 @@ public final class Guard extends AccessibilityService {
     }
 
     static void amazon(Context c) {
-        pause();
+        pause(c);
         Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                 .setPackage(AMAZON).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             c.startActivity(i);
         } catch (ActivityNotFoundException e) {
-            paused = false;
+            GuardBridge.call(c, GuardBridge.UNPAUSE, null);
         }
     }
 
@@ -222,14 +288,14 @@ public final class Guard extends AccessibilityService {
             if ("com.android.systemui".contentEquals(pkg) || "android".contentEquals(pkg)) return;
             boolean own = getPackageName().contentEquals(pkg);
             if (own && !OwnWindow.showsWhatIsInFront(cls, View.class.getName(),
-                    Home.class.getName(), Home.inFront)) return;
+                    Home.class.getName(), homeInFront)) return;
             cancelRetry();
             onAmazonHome = false;
             paused = false;
             lastSawHome = own && Home.class.getName().contentEquals(cls);
             if (!own) {
                 uncover();
-                arrived(this);
+                cancelAlarm(this);
             }
             return;
         }
@@ -246,7 +312,7 @@ public final class Guard extends AccessibilityService {
     /** Retain a throttled HOME event: Fire OS may leave Amazon Home on top after a burst. */
     private void retryHome() {
         handler.removeCallbacks(retry);
-        if (running != this || paused || !onAmazonHome || Home.inFront) {
+        if (running != this || paused || !onAmazonHome || homeInFront) {
             homeRetry.cancel();
             return;
         }
@@ -258,7 +324,7 @@ public final class Guard extends AccessibilityService {
 
     /** Ours lost the front to a window Guard never saw (#251); bring it back if still not up. */
     private void unseenWake() {
-        if (running != this || paused || !lastSawHome || onAmazonHome || Home.inFront) return;
+        if (running != this || paused || !lastSawHome || onAmazonHome || homeInFront) return;
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         if (pm != null && !pm.isInteractive()) return;
         log("woke behind a window never seen");
@@ -319,7 +385,7 @@ public final class Guard extends AccessibilityService {
     /** The overlay window exists from service start; a GONE root keeps its surface hidden. */
     private void cover() {
         if (cover == null) return;
-        cover.setBackgroundColor(Config.get(this).background());
+        cover.setBackgroundColor(coverBg);
         cover.setVisibility(View.VISIBLE);
         handler.removeCallbacks(uncover);
         handler.postDelayed(uncover, COVER_MAX_MS);
@@ -339,7 +405,7 @@ public final class Guard extends AccessibilityService {
      */
     private void log(String what) {
         String msg = "guard: " + what + " (amazonHome=" + onAmazonHome + " paused=" + paused
-                + " homeInFront=" + Home.inFront + " lastSawHome=" + lastSawHome + ")";
+                + " homeInFront=" + homeInFront + " lastSawHome=" + lastSawHome + ")";
         Log.i("cleartv", msg);
         String stamp = new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US).format(new Date());
         synchronized (trace) {
