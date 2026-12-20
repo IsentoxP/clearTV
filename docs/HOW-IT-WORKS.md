@@ -75,6 +75,16 @@ With `PRIME=1` (the default), Prime Video's video CDN and Amazon's push service
 are left out, because Prime Video does not start without them. The TV never
 downloads a list itself, so it cannot end up with a half-written one.
 
+**Prime Video telemetry blackhole (`additionalHosts.txt`):** When
+`global.telemetry.insights.video.a2z.com` answers `0.0.0.0` / `::` (instant
+`ECONNREFUSED`), Prime Video (`com.amazon.firebat`) retries roughly 160 times
+per second with zero backoff, pinning a CPU core at ~85% even while idle.
+`dnsfilter.sh` maps that single hostname in `additionalHosts.txt` to unused
+local tunnel addresses (`10.0.2.254` and `fdc8:1095:91e1::ffff` inside `tun0`).
+SYN packets are silently dropped inside the TV (zero LAN/WAN traffic), waiting
+for the normal TCP timeout instead of spinning — cutting `com.amazon.firebat`
+to ~1% CPU while keeping telemetry blocked.
+
 Three settings keep the filter in the path:
 
 - `routeIPs = <gateway>` puts the router's resolver inside the tunnel, so an app
@@ -100,8 +110,13 @@ prints `Success` and changes nothing: HOME still resolves to
 So clearTV home ([launcher/](../launcher/README.md)) watches for Amazon's home
 instead and replaces it.
 
-**An accessibility service, `Guard`.** It receives window changes
-only and reads no screen content.
+**An isolated accessibility service, `Guard` (`:guard`).** It runs in its own
+minimal ~9–10 MB process (`oom_adj=100`), receives window changes only, and
+reads no screen content. Separating `Guard` from the UI process ensures HOME
+interception survives low-memory kills during HDMI passthrough or heavy video
+playback. Amazon's own launcher (`com.amazon.tv.launcher`) sits at
+`oom_adj=600` (`Home`) and is automatically evicted by LMKD (0 MB) whenever
+foreground apps need memory.
 
 - The HOME key never reaches an accessibility key filter on Fire OS, so `Guard`
   reacts to Amazon's home window appearing.

@@ -80,7 +80,7 @@
 
 ### 🏠 Control & Reliability
 
-- **Instant HOME Remapping** — A lightweight accessibility guard intercepts the HOME button without reading screen content and bypasses Fire OS’s 5-second background launch lockout.
+- **Instant HOME Remapping** — An isolated ~9 MB accessibility guard (`:guard`) intercepts the HOME button without reading screen content, bypasses Fire OS’s 5-second lockout, and survives low-memory kills during HDMI or heavy video playback with an instant cached cold-start.
 - **Silent Daily Watchdog** — Checks once a day whether Amazon re-enabled any disabled packages and whether the DNS filter is active. The shield icon in the top-right stays green while everything is intact.
 - **Keep ADB Alive Across Reboots** — Optionally re-enables network ADB after boot on Fire OS 8 devices that reset it (requires a one-time manual `adb` permission grant).
 
@@ -89,8 +89,8 @@
 
 ### 🛡️ Privacy & System Hygiene
 
-- **Gentle Debloat** — Disables Amazon’s ad, tracking, and telemetry packages via `pm disable-user`. Nothing is uninstalled; your own streaming apps stay untouched.
-- **On-Device DNS Filter** — `personalDNSfilter` blocks ad, telemetry, and OTA update servers directly on the TV — works on any Wi-Fi network without touching your router.
+- **Gentle Debloat** — Disables Amazon’s ad, tracking, telemetry, and remote-config packages via `pm disable-user`, and throttles protected background daemons via `appops`. Nothing is uninstalled; your own streaming apps stay untouched.
+- **On-Device DNS Filter** — `personalDNSfilter` blocks ad, telemetry, Alexa (optional), and OTA update servers directly on the TV — including a local tunnel blackhole for Prime Video’s telemetry endpoint so blocked retries cannot trigger an ~85% idle CPU loop. Works on any network without touching your router.
 - **Privacy Lockdown** — Disables the advertising ID, ad personalization, and usage diagnostics.
 - **Backup & Restore** — Export and restore your launcher config, wallpapers, and disabled package list in one command.
 
@@ -103,13 +103,13 @@
 
 ---
 
-### How Liquid Glass Runs at ~10 ms on Android 11
+### How Liquid Glass Runs at ~9 ms on Android 11
 
 Android only introduced GPU `RenderEffect` and `RuntimeShader` in Android 12 (API 31), while Fire OS 8 is based on Android 11 (API 30). To achieve frosted glass with edge refraction on modest TV hardware without dropping frames:
 
-- **Static glass panes** (dock container, options drawer, glass clock) precompute blur, rim lighting, and pre-rendered drop shadows off the UI thread.
-- **The moving focus lens** computes refraction at half resolution with lookup tables and composites over hardware-layered tiles (`~1.2 ms` UI draw, `~10 ms` total frame time at 1080p on Fire OS 8).
-- **Zero idle cost:** Once animations settle, clearTV renders **0 frames/sec** until you press a key or the clock minute ticks.
+- **Static glass panes** (dock container, options drawer, glass clock) precompute blur, rim lighting, and pre-rendered drop shadows off the UI thread — and persist tinted wallpapers, glass source maps, and monochrome app logos in disk cache for instant Frame-1 cold starts.
+- **The moving focus lens** computes refraction at half resolution with lookup tables and composites over hardware-layered tiles (`~1.3 ms` UI draw, `~9.0 ms` total frame time at 1080p on Fire OS 8).
+- **Zero idle cost:** Once animations settle, clearTV renders **0 frames/sec** until you press a key or the clock minute ticks. Meanwhile, Amazon’s protected home app sits at `oom_adj=600` (`Home`) and is automatically evicted by Android’s low-memory killer whenever foreground apps need RAM.
 
 ---
 

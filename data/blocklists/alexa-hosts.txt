@@ -6,8 +6,10 @@ api.fe.amazonalexa.com
 avs-alexa-14-na.amazon.com
 # seen on a Fire OS 7.7.1.7 TV (issue #58)
 avs-alexa-19-na.amazon.com
-# seen on an EU-region Fire TV Stick (issue #8)
+# seen on an EU-region Fire TV Stick (issue #8) and Xiaomi Fire TV (Fire OS 8.1.8.5)
+avs-alexa-14-eu.amazon.com
 avs-alexa-18-eu.amazon.com
+avs-alexa-19-eu.amazon.com
 devices.amazonalexa.com
 idc-service-ga.amazon.com
 idc-service-be.amazon.com

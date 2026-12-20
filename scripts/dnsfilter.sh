@@ -172,6 +172,19 @@ if [[ $DRY_RUN == 0 ]]; then
   note "patched; no list downloads on the TV"
 fi
 
+# Prime Video (com.amazon.firebat) retries global.telemetry.insights.video.a2z.com ~160/s
+# with zero backoff when DNS returns 0.0.0.0/:: (instant ECONNREFUSED), pegging a CPU core
+# at ~85%. Mapping it to an unused tun0 blackhole drops SYN packets silently inside the
+# local tunnel (0 LAN/WAN traffic) and cuts idle CPU to ~1% while keeping telemetry blocked.
+ADDITIONAL_HOSTS=(
+  ">global.telemetry.insights.video.a2z.com 10.0.2.254"
+  ">global.telemetry.insights.video.a2z.com fdc8:1095:91e1::ffff"
+)
+
+write_additional_hosts() {
+  printf '%s\n' "${ADDITIONAL_HOSTS[@]}" > "$1"
+}
+
 # Android 11 hides Android/data from adb, so the config and list cannot be pushed into the
 # app's folder. An adb restore carries them in instead (scripts/appdata.sh): Android clears
 # the app's data and unpacks the files as the app.
@@ -185,6 +198,7 @@ restore_into_app() {
   cp "$CONF_OUT" "$data/dnsfilter.conf"
   cp "$LIST" "$data/FILTERHOSTS.TXT"
   cp "$WORK/dld_cnt.txt" "$data/FILTERHOSTS.TXT.DLD_CNT"
+  write_additional_hosts "$data/additionalHosts.txt"
   : > "$data/IDX_OUTDATED"
   # Without VERSION.TXT the app takes the files for an upgrade and merges its defaults back
   # in, its list downloads included. Match the installed version if newer than our pinned APK.
@@ -279,6 +293,17 @@ configure_in_app() {
   done
   dev input keyevent KEYCODE_BACK >/dev/null
   SAVED_LIST=$name
+  # Also write the tun0 blackhole mappings for Prime Video's telemetry host into
+  # additionalHosts.txt so ECONNREFUSED does not trigger an 85% CPU retry loop.
+  sleep 2
+  if ui_tick editAdditionalHosts && ui_focus additionalHostsField; then
+    dev input keyevent $(printf 'KEYCODE_PAGE_DOWN %.0s' $(seq 1 25)) KEYCODE_MOVE_END KEYCODE_ENTER >/dev/null
+    for line in "${ADDITIONAL_HOSTS[@]}"; do
+      ui_type "$line"
+      dev input keyevent KEYCODE_ENTER >/dev/null
+    done
+    dev input keyevent KEYCODE_BACK >/dev/null
+  fi
   # What BACK does next differs by build. On an AFTKRT it saved, closed the app's screen and
   # restarted the filter itself, so there was no RESTART left to press (#147); on an AFTOLCBC82
   # the first press after it went to the text field instead (#155). A filter restart also
@@ -391,6 +416,9 @@ if [[ $DRY_RUN == 0 && $restored == 0 ]]; then
   "$ADB" -s "$SERIAL" push "$LIST" "$DIR/FILTERHOSTS.TXT" | tail -1 || die "push of FILTERHOSTS.TXT failed"
   "$ADB" -s "$SERIAL" push "$WORK/dld_cnt.txt" "$DIR/FILTERHOSTS.TXT.DLD_CNT" | tail -1 \
     || die "push of FILTERHOSTS.TXT.DLD_CNT failed"
+  write_additional_hosts "$WORK/additionalHosts.txt"
+  "$ADB" -s "$SERIAL" push "$WORK/additionalHosts.txt" "$DIR/additionalHosts.txt" | tail -1 \
+    || die "push of additionalHosts.txt failed"
 fi
 
 if [[ ${FILTER_ALWAYS_ON:-1} == 0 ]]; then acmd settings delete secure always_on_vpn_app >/dev/null; else acmd settings put secure always_on_vpn_app $PKG >/dev/null; fi

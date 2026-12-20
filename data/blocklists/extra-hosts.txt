@@ -2,7 +2,7 @@
 # filter as a local file. Plain domains, one per line.
 #
 # Deliberately NOT here, because the TV needs them:
-#   atv-ext.amazon.com / ktpx.amazon.com / a4k.amazon.com   launcher content
+#   atv-ext.amazon.com / ktpx.amazon.com / a4k.amazon.com   Amazon launcher content (EU regional feed below is blocked for clearTV)
 #   m.media-amazon.com / ecx.images-amazon.com              app tile artwork
 #   appstore-tv-prod-na.amazon.com / mas-ext / mas-sdk      app store
 #   *.googlevideo.com / youtube.com / ytimg.com             YouTube
@@ -63,9 +63,11 @@ mads.amazon.com
 app-measurement.com
 firebaselogging-pa.googleapis.com
 firebase-settings.crashlytics.com
+firebaseremoteconfigrealtime.googleapis.com
 sessions.bugsnag.com
 app.adjust.com
 nmrodam.com
 event-collector.prd.data.s.joyn.de
 datalayer.p7s1.io
 monitoring.us-east-1.amazonaws.com
+ktpx-eu-south-2.amazon.com

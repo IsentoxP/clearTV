@@ -44,6 +44,8 @@ com.amazon.neo.minerva                 # Minerva metrics uploader (tested on Fir
 com.amazon.ale
 com.amazon.katoch
 com.amazon.device_remote_config_sync_service
+com.amazon.prism.android.service         # Prism metrics and remote config service (tested on Fire OS 8.1.8.5)
+com.amazon.whisperjoin.middleware.v2.np  # Frustration-Free Setup SCAP v2 provisioning service (tested on Fire OS 8.1.8.5)
 
 # --- update nags (the updater itself is protected, see protected.txt) ---
 com.amazon.tv.forcedotaupdater.v2

@@ -84,6 +84,15 @@ Wi-Fi: `adb connect <tv-ip>:5555`.
 It should land on clearTV home in about a quarter of a second. Run
 `./scripts/launcher.sh -y`; see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
+**Does Amazon's original home screen keep eating RAM in the background?**
+No. Fire OS protects `com.amazon.tv.launcher` from `pm disable-user` and
+`am force-stop` without root, so it cannot be uninstalled safely (touching
+`/system` trips dm-verity). However, once clearTV is in front, Amazon's
+launcher drops to `oom_adj=600` (`Home`) with near-zero graphics memory and is
+automatically evicted to 0 MB by Android's low-memory killer whenever
+foreground apps need RAM. `lockdown.sh` also restricts its background
+execution and throttles protected Amazon background services.
+
 ## Other TVs
 
 **Is this only for Fire TV?**

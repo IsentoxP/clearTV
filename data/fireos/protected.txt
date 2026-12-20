@@ -14,3 +14,9 @@ com.amazon.device.software.ota.override
 com.amazon.diode                       # diagnostics: periodic analysis + upload, update checks (protected on Fire OS 8.1.8.5)
 com.amazon.device.logmanager           # system log collector (protected on Fire OS 8.1.8.5)
 com.fireos.usagestats.proxy            # usage statistics proxy (protected on Fire OS 8.1.8.5)
+com.fireos.arcus.proxy                 # remote config / A/B test proxy (protected on Fire OS 8.1.8.5)
+com.amazon.adep                        # NIMH / ADEP remote config & enforcement (protected on Fire OS 8.1.8.5)
+com.amazon.device_remote_config_sync_service # launched natively by neo-init despite pm disable-user (Fire OS 8.1.8.5)
+com.amazon.storage.manager             # periodic RemoteConfigSyncService background restarts
+com.amazon.firebat                     # Prime Video: keep installed & working in foreground, prevent background wakeups on HOME press
+com.amazon.tv.launcher                 # protected home app: starve background work when clearTV is in front
