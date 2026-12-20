@@ -2,6 +2,7 @@ package tv.cleartv.home;
 
 import android.app.AlarmManager;
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -35,6 +36,7 @@ import java.util.Set;
  */
 final class Watch {
     static final String ACTION = "tv.cleartv.home.WATCH";
+    static final String RECHECK = "tv.cleartv.home.WATCH_RECHECK";
     private static final String FILTER = "dnsfilter.android";
     private static final int ANY = PackageManager.MATCH_DISABLED_COMPONENTS;
     private static final long DAY_MS = 24 * 3600_000L;
@@ -108,46 +110,113 @@ final class Watch {
      * hint goes away soon after the problem was fixed (debloat.sh, a reboot).
      */
     static void daily(Context c) {
+        if (checkDue(c)) run(c);
+        if (exportDue(c)) runExport(c, null);
+    }
+
+    /** Receiver entry point: holds {@code goAsync()} only while quick background work runs. */
+    static void dailyFromReceiver(Context c, BroadcastReceiver receiver) {
+        boolean doCheck = checkDue(c) && !running;
+        boolean doExport = exportDue(c) && !exporting;
+        if (!doCheck && !doExport) return;
+        if (doCheck) running = true;
+        if (doExport) exporting = true;
+        final BroadcastReceiver.PendingResult pending = receiver.goAsync();
+        final Context app = c.getApplicationContext();
+        new Thread(() -> {
+            try {
+                if (doCheck) {
+                    try {
+                        doCheck(app, true);
+                    } finally {
+                        running = false;
+                    }
+                }
+                if (doExport) {
+                    try {
+                        doExport(app);
+                    } finally {
+                        exporting = false;
+                    }
+                }
+            } finally {
+                pending.finish();
+            }
+        }, "watch-alarm").start();
+    }
+
+    static void runFromReceiver(Context c, boolean allowGrace, BroadcastReceiver receiver) {
+        if (running) return;
+        running = true;
+        final BroadcastReceiver.PendingResult pending = receiver.goAsync();
+        final Context app = c.getApplicationContext();
+        new Thread(() -> {
+            try {
+                doCheck(app, allowGrace);
+            } finally {
+                running = false;
+                pending.finish();
+            }
+        }, "watch").start();
+    }
+
+    private static boolean checkDue(Context c) {
         SharedPreferences p = prefs(c);
         long at = p.getLong("at", 0), now = System.currentTimeMillis();
         State last = last(c);
         long every = last != null && !last.fine() ? AGAIN_MS : DAY_MS;
-        if (at == 0 || now - at >= every || at > now) run(c);
-        weekly(c, p, now);
+        return at == 0 || now - at >= every || at > now;
     }
 
     private static final long WEEK_MS = 7 * DAY_MS;
+
+    private static boolean exportDue(Context c) {
+        SharedPreferences p = prefs(c);
+        long now = System.currentTimeMillis();
+        long at = p.getLong("export.at", 0);
+        if (at != 0 && now - at < WEEK_MS && at <= now) return false;
+        return exportFailedAt == 0 || now - exportFailedAt >= EXPORT_RETRY_MS || exportFailedAt > now;
+    }
 
     /**
      * Once a week the settings go into home-export.conf in the media folder by themselves, with
      * the date in its first lines, for scripts/backup.sh to fetch: a backup never misses more
      * than a week of changes, even when nobody pressed Options › Export settings.
      */
-    private static void weekly(Context c, SharedPreferences p, long now) {
-        long at = p.getLong("export.at", 0);
-        if (at != 0 && now - at < WEEK_MS && at <= now) return;
-        if (exporting || (exportFailedAt != 0 && now - exportFailedAt < EXPORT_RETRY_MS && exportFailedAt <= now)) return;
+    private static void runExport(Context c, BroadcastReceiver.PendingResult pending) {
+        if (exporting) {
+            if (pending != null) pending.finish();
+            return;
+        }
         exporting = true;
         Context app = c.getApplicationContext();
         new Thread(() -> {
             try {
-                Config cfg = Config.get(app);
-                cfg.refresh();
-                java.io.File copy = cfg.export();
-                Log.i("cleartv", "watch: weekly export " + (copy == null ? "failed" : copy.getPath()));
-                if (copy != null) {
-                    exportFailedAt = 0;
-                    prefs(app).edit().putLong("export.at", now).apply();
-                } else {
-                    exportFailedAt = System.currentTimeMillis();
-                }
-            } catch (RuntimeException e) {
-                exportFailedAt = System.currentTimeMillis();
-                Log.w("cleartv", "watch: weekly export", e);
+                doExport(app);
             } finally {
                 exporting = false;
+                if (pending != null) pending.finish();
             }
         }, "watch-export").start();
+    }
+
+    private static void doExport(Context app) {
+        long now = System.currentTimeMillis();
+        try {
+            Config cfg = Config.get(app);
+            cfg.refresh();
+            java.io.File copy = cfg.export();
+            Log.i("cleartv", "watch: weekly export " + (copy == null ? "failed" : copy.getPath()));
+            if (copy != null) {
+                exportFailedAt = 0;
+                prefs(app).edit().putLong("export.at", now).apply();
+            } else {
+                exportFailedAt = System.currentTimeMillis();
+            }
+        } catch (RuntimeException e) {
+            exportFailedAt = System.currentTimeMillis();
+            Log.w("cleartv", "watch: weekly export", e);
+        }
     }
 
     private static final long AGAIN_MS = 5 * 60_000L;
@@ -159,19 +228,33 @@ final class Watch {
         running = true;
         new Thread(() -> {
             try {
-                State s = check(app, true);
-                Log.i("cleartv", "watch: back=" + s.backPkgs + " off=" + s.off + " vpn=" + s.vpn
-                        + " filter=" + s.filter + " adb=" + s.adb);
-                new Handler(Looper.getMainLooper()).post(Home::watched);
-            } catch (RuntimeException e) {
-                Log.w("cleartv", "watch", e);
+                doCheck(app, true);
             } finally {
                 running = false;
             }
         }, "watch").start();
     }
 
-    /** Blocks (up to {@link #VPN_GRACE_MS} when the filter is down): not on the UI thread. */
+    private static void doCheck(Context app, boolean allowGrace) {
+        try {
+            State s = check(app, allowGrace);
+            if (s == null) return; // VPN grace alarm scheduled; recheck will finish
+            Log.i("cleartv", "watch: back=" + s.backPkgs + " off=" + s.off + " vpn=" + s.vpn
+                    + " filter=" + s.filter + " adb=" + s.adb);
+            new Handler(Looper.getMainLooper()).post(Home::watched);
+        } catch (RuntimeException e) {
+            Log.w("cleartv", "watch", e);
+        }
+    }
+
+    private static void scheduleRecheck(Context c) {
+        PendingIntent pi = PendingIntent.getBroadcast(c, 2,
+                new Intent(RECHECK).setClass(c, AlarmReceiver.class), PendingIntent.FLAG_UPDATE_CURRENT);
+        AlarmManager alarms = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        alarms.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + VPN_GRACE_MS, pi);
+    }
+
+    /** Off the UI thread. When {@code wait} is true and the filter is down, schedules {@link #RECHECK}. */
     static State check(Context c, boolean wait) {
         PackageManager pm = c.getPackageManager();
         List<ApplicationInfo> apps = pm.getInstalledApplications(ANY);
@@ -185,8 +268,8 @@ final class Watch {
         boolean vpn = !filter || tunnel();
         if (filter && !vpn && wait) {
             Filter.wake(c);
-            SystemClock.sleep(VPN_GRACE_MS);
-            vpn = tunnel();
+            scheduleRecheck(c);
+            return null;
         }
         if (Adb.allowed(c)) Adb.keep(c);
         boolean adb = Settings.Global.getInt(c.getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1;

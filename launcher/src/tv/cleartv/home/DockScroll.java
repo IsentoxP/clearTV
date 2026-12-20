@@ -2,6 +2,7 @@ package tv.cleartv.home;
 
 import android.content.Context;
 import android.graphics.Rect;
+import android.view.KeyEvent;
 import android.view.View;
 import android.widget.HorizontalScrollView;
 
@@ -46,6 +47,24 @@ final class DockScroll extends HorizontalScrollView implements GlassPanel.Settli
     @Override
     protected int computeScrollDeltaToGetChildRectOnScreen(Rect r) {
         return 0;
+    }
+
+    /** Left and right only move focus; prevent HorizontalScrollView.arrowScroll from fighting Glide. */
+    @Override
+    public boolean executeKeyEvent(KeyEvent e) {
+        switch (e.getKeyCode()) {
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+                return false;
+            default:
+                return super.executeKeyEvent(e);
+        }
+    }
+
+    @Override
+    protected void onOverScrolled(int scrollX, int scrollY, boolean clampedX, boolean clampedY) {
+        super.onOverScrolled(scrollX, scrollY, clampedX, clampedY);
+        if (!self) glide.reset(getScrollX());
     }
 
     @Override

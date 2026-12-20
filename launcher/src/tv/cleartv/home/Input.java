@@ -256,12 +256,20 @@ public final class Input extends Activity {
         super.onDestroy();
     }
 
+    private boolean backDown;
+
     /** BACK leaves; Menu or Info shows the input's name again. Other keys go to the input. */
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_BACK:
-                if (e.getAction() == KeyEvent.ACTION_UP) finish();
+                if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                    backDown = true;
+                } else if (e.getAction() == KeyEvent.ACTION_UP) {
+                    boolean ok = backDown && !e.isCanceled();
+                    backDown = false;
+                    if (ok) finish();
+                }
                 return true;
             case KeyEvent.KEYCODE_MENU:
             case KeyEvent.KEYCODE_INFO:

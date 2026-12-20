@@ -19,6 +19,9 @@ uid_from_list() { awk -v p="package:$1" '$1 == p { sub(/^uid:/, "", $2); print $
 present_protected=""
 cmds=""
 for p in $(list_of "$(fos protected.txt)"); do
+  if [[ $p == com.amazon.tv.launcher && $LAUNCHER == 0 ]]; then
+    printf '  %-46s SKIP (LAUNCHER=0)\n' "$p"; continue
+  fi
   if keep_pkg "$p"; then
     printf '  %-46s SKIP (keep list)\n' "$p"; continue
   fi

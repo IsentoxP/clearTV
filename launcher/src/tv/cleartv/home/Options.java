@@ -140,7 +140,7 @@ public final class Options extends Activity {
         TextView about = Ui.text(this, 12, 0x8CFFFFFF, Ui.MEDIUM);
         about.setLineSpacing(0, 1.4f);
         about.setPadding(dp(18), dp(22), dp(18), dp(8));
-        about.setText(getString(R.string.about, cfg.dir + "/" + Config.FILE, Config.WALLPAPERS,
+        about.setText(getString(R.string.about, cfg.dir() + "/" + Config.FILE, Config.WALLPAPERS,
                 "/sdcard/Android/media/" + getPackageName() + "/", Library.FILE, Library.DIR));
         list.addView(about);
 
@@ -151,6 +151,7 @@ public final class Options extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        weatherSearchGen++;
         aurora.stop();
     }
 
@@ -391,6 +392,7 @@ public final class Options extends Activity {
         final int gen = ++weatherSearchGen;
         Sheet busy = new Sheet(this, getString(R.string.weather_location),
                 getString(R.string.weather_searching, q)).wide(420);
+        busy.onCancel(() -> weatherSearchGen++);
         busy.add(getString(R.string.cancel), () -> weatherSearchGen++);
         busy.show();
         final String lang = Locale.getDefault().getLanguage();
@@ -405,7 +407,7 @@ public final class Options extends Activity {
                 final List<Weather.Place> places = found;
                 runOnUiThread(() -> {
                     busy.dismiss();
-                    if (isDestroyed() || gen != weatherSearchGen) return;
+                    if (isDestroyed() || isFinishing() || gen != weatherSearchGen) return;
                     if (places == null) {
                         Toast.makeText(this, R.string.weather_search_failed, Toast.LENGTH_LONG).show();
                         return;

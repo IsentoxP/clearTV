@@ -61,8 +61,6 @@ import java.util.Locale;
  */
 public final class Guard extends AccessibilityService {
     static final String AMAZON = "com.amazon.tv.launcher";
-    static final String ACTION_WOKE = "tv.cleartv.home.WOKE";
-    static final String EXTRA_WOKE_AT = "woke_at";
     private static final String AMAZON_HOME = "com.amazon.tv.launcher.ui.HomeActivity_vNext";
     private static final long COVER_MAX_MS = 1500;
     private static final long LAUNCH_FALLBACK_MS = 150;
@@ -104,16 +102,19 @@ public final class Guard extends AccessibilityService {
     private final BroadcastReceiver screenOn = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
-            wokeAt = SystemClock.elapsedRealtime();
             handler.removeCallbacks(unseenWake);
             log("screen on");
             if (homeInFront) {
-                sendBroadcast(new Intent(ACTION_WOKE).setPackage(getPackageName())
-                        .putExtra(EXTRA_WOKE_AT, wokeAt));
+                // Home itself receives ACTION_SCREEN_ON while resumed.
+                wokeAt = 0;
             } else if (!paused && onAmazonHome) {
+                wokeAt = SystemClock.elapsedRealtime();
                 launchWhenCovered();
             } else if (!paused && lastSawHome) {
+                wokeAt = SystemClock.elapsedRealtime();
                 handler.postDelayed(unseenWake, UNSEEN_WAKE_MS);
+            } else {
+                wokeAt = 0;
             }
         }
     };
@@ -135,6 +136,10 @@ public final class Guard extends AccessibilityService {
                 cancelAlarm(g);
             });
         }
+    }
+
+    static void unpause(Context c) {
+        GuardBridge.call(c, GuardBridge.UNPAUSE, null);
     }
 
     static void unpauseLocal() {
@@ -168,16 +173,17 @@ public final class Guard extends AccessibilityService {
     static long arrivedLocal(int bg) {
         homeInFront = true;
         if (bg != 0) coverBg = bg;
+        long w = wokeAt;
+        wokeAt = 0;
         Guard g = running;
         if (g != null) {
             g.handler.post(() -> {
-                if (running != g) return;
-                g.clearPreDraw();
-                g.handler.removeCallbacks(g.launch);
-                g.handler.removeCallbacks(g.unseenWake);
+                if (running != g || !homeInFront) return;
+                g.lastSawHome = true;
+                g.cancelRetry();
             });
         }
-        return wokeAt;
+        return w;
     }
 
     /** Called when our home activity pauses. */
@@ -187,6 +193,14 @@ public final class Guard extends AccessibilityService {
 
     static void leftLocal() {
         homeInFront = false;
+        Guard g = running;
+        if (g != null) {
+            g.handler.post(() -> {
+                if (running != g || paused || !g.onAmazonHome || homeInFront) return;
+                g.homeRetry.request();
+                g.retryHome();
+            });
+        }
     }
 
     /** Called once our home window is on screen. */
@@ -198,7 +212,7 @@ public final class Guard extends AccessibilityService {
         Guard g = running;
         if (g != null) {
             g.handler.post(() -> {
-                if (running != g) return;
+                if (running != g || !homeInFront) return;
                 g.handler.removeCallbacks(g.unseenWake);
                 g.uncover();
             });
@@ -288,7 +302,7 @@ public final class Guard extends AccessibilityService {
             if ("com.android.systemui".contentEquals(pkg) || "android".contentEquals(pkg)) return;
             boolean own = getPackageName().contentEquals(pkg);
             if (own && !OwnWindow.showsWhatIsInFront(cls, View.class.getName(),
-                    Home.class.getName(), homeInFront)) return;
+                    Home.class.getName(), getPackageName(), homeInFront)) return;
             cancelRetry();
             onAmazonHome = false;
             paused = false;

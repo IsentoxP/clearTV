@@ -33,7 +33,7 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
-parse_flags "${args[@]+"${args[@]}"}"
+parse_flags ${args[@]+"${args[@]}"}
 
 case $ROTATE in ''|off|visit|hourly|daily|daytime) ;; *) die "--rotate takes off, visit, hourly, daily or daytime" ;; esac
 case $DIM in ''|0|20|40|60|80) ;; *) die "--dim takes 0, 20, 40, 60 or 80" ;; esac

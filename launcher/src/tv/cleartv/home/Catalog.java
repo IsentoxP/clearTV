@@ -55,7 +55,23 @@ final class Catalog {
         List<Item> out = new ArrayList<>(found.values());
         Collator collator = Collator.getInstance();
         Collections.sort(out, (a, b) -> collator.compare(a.label.toString(), b.label.toString()));
+        pruneMonoCache(c, found.keySet());
         return out;
+    }
+
+    private static void pruneMonoCache(Context c, java.util.Set<String> active) {
+        File cache = c.getCacheDir();
+        if (cache == null) return;
+        File dir = new File(cache, "mono");
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            String name = f.getName();
+            if (name.endsWith(".bin")) {
+                String id = name.substring(0, name.length() - 4);
+                if (!active.contains(id)) f.delete();
+            }
+        }
     }
 
     private static void collect(PackageManager pm, Map<String, Item> found, String category,
@@ -73,7 +89,7 @@ final class Catalog {
         }
     }
 
-    private static final int MONO_CACHE_VER = 1;
+    private static final int MONO_CACHE_VER = 2;
 
     /**
      * Loads a banner, plus an icon for Afterglow or when there is no banner. A {@code replacement}
@@ -84,7 +100,10 @@ final class Catalog {
     static void art(Context c, Item it, boolean cornerIcon, Drawable replacement, boolean themed) {
         if (it.info == null) return;
         boolean mono = themed && !cornerIcon;
-        if (mono && replacement == null && readMonoCache(c, it)) return;
+        if (mono && replacement == null && readMonoCache(c, it)) {
+            it.artLoaded = true;
+            return;
+        }
         boolean wide = replacement != null && isWide(replacement);
         Drawable banner = wide ? replacement : replacement == null ? loadBanner(c, it.info) : null;
         Drawable icon = replacement != null && !wide ? replacement
@@ -97,6 +116,7 @@ final class Catalog {
         it.mono = !mono ? null : banner != null ? Logo.monoBanner(banner) : icon != null ? Logo.monoIcon(icon) : null;
         it.banner = banner;
         it.icon = icon;
+        it.artLoaded = true;
         if (mono && replacement == null && it.mono != null) {
             if (it.backgroundColor == 0 && (banner != null || icon != null)) {
                 it.backgroundColor = FocusColor.from(banner != null ? banner : icon);
@@ -107,11 +127,23 @@ final class Catalog {
 
     private static long apkStamp(ActivityInfo info) {
         if (info == null || info.applicationInfo == null || info.applicationInfo.sourceDir == null) return 0;
-        return new File(info.applicationInfo.sourceDir).lastModified();
+        long stamp = new File(info.applicationInfo.sourceDir).lastModified();
+        if (stamp == 0) return 0;
+        String[] splits = info.applicationInfo.splitSourceDirs;
+        if (splits != null) {
+            for (String s : splits) {
+                if (s != null) stamp = stamp * 31 + new File(s).lastModified();
+            }
+        }
+        return stamp;
     }
 
     private static int artResKey(ActivityInfo info) {
-        return info.banner * 31 + info.icon;
+        int banner = info.banner != 0 ? info.banner
+                : (info.applicationInfo != null ? info.applicationInfo.banner : 0);
+        int icon = info.getIconResource();
+        int nameHash = info.name == null ? 0 : info.name.hashCode();
+        return (banner * 31 + icon) * 31 + nameHash;
     }
 
     private static File monoCacheFile(Context c, String id) {

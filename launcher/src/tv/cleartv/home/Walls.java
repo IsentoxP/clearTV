@@ -33,6 +33,7 @@ final class Walls {
     static final String SLATE = "schiefer", NEBULA = "nebel-akzent";
     private final boolean slate, nebula;
     private final int level, accent;
+    private volatile boolean calmFailed;
 
     Walls(Config cfg) {
         String mode = cfg.get(Config.BACKGROUND);
@@ -47,7 +48,7 @@ final class Walls {
         Calendar now = Calendar.getInstance();
         level = slate ? Slate.level(now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)) : 0;
         accent = slate || nebula ? cfg.accent() : 0;
-        String name = file != null ? file.getPath() + ":" + file.lastModified()
+        String name = file != null ? file.getPath() + ":" + file.lastModified() + ":" + file.length()
                 : slate || nebula ? "scene:" + scene + ":" + level + ":" + Integer.toHexString(accent)
                 : scene != null ? "scene:" + scene : null;
         key = name == null ? null : calm ? name + ":calm" : name;
@@ -62,18 +63,32 @@ final class Walls {
         return key == null ? null : key + ":" + dim;
     }
 
-    private static final int CACHE_VER = 1;
+    private static final int CACHE_VER = 2;
     private static final String WALL_KEY = "wall_cache.key";
     private static final String WALL_IMG = "wall_cache.jpg";
     private static final String GLASS_BIN = "glass_cache.bin";
+    private static final Object WALL_CACHE_LOCK = new Object();
+    private static final Object GLASS_CACHE_LOCK = new Object();
+    private static volatile long cachedAppStamp = -1;
+
+    private static long appStamp(Context c) {
+        long s = cachedAppStamp;
+        if (s >= 0) return s;
+        String src = c.getApplicationInfo() != null ? c.getApplicationInfo().sourceDir : null;
+        s = src == null ? 0 : new File(src).lastModified();
+        cachedAppStamp = s;
+        return s;
+    }
 
     /** Slow: off the UI thread. Null when the picture cannot be read. */
     Bitmap load(Context c) {
-        if (key != null) {
-            Bitmap cached = readWallCache(c, key);
+        DisplayMetrics m = c.getResources().getDisplayMetrics();
+        String diskKey = key == null ? null
+                : CACHE_VER + ":" + appStamp(c) + ":" + m.widthPixels + "x" + m.heightPixels + ":" + key;
+        if (diskKey != null) {
+            Bitmap cached = readWallCache(c, diskKey);
             if (cached != null) return cached;
         }
-        DisplayMetrics m = c.getResources().getDisplayMetrics();
         try {
             Bitmap b;
             if (file != null) {
@@ -96,8 +111,15 @@ final class Walls {
                     b.setPixels(px, 0, w, 0, 0, w, h);
                 }
             }
-            if (calm) b = calm(b);
-            if (b != null && key != null) writeWallCache(c, key, b);
+            if (calm && b != null) {
+                Bitmap calmed = calm(b);
+                if (calmed != null) {
+                    b = calmed;
+                } else {
+                    calmFailed = true;
+                }
+            }
+            if (b != null && diskKey != null && !calmFailed) writeWallCache(c, diskKey, b);
             return b;
         } catch (OutOfMemoryError e) {
             return null;
@@ -109,107 +131,124 @@ final class Walls {
         if (picture == null) return null;
         DisplayMetrics m = c.getResources().getDisplayMetrics();
         String gk = glassKey();
+        String diskKey = gk == null ? null : CACHE_VER + ":" + appStamp(c) + ":" + gk;
         int expectW = Math.max(1, m.widthPixels / Glass.SCALE);
         int expectH = Math.max(1, m.heightPixels / Glass.SCALE);
-        if (gk != null) {
-            Glass.Source cached = readGlassCache(c, gk, expectW, expectH);
+        if (diskKey != null && !calmFailed) {
+            Glass.Source cached = readGlassCache(c, diskKey, expectW, expectH);
             if (cached != null) return cached;
         }
-        Glass.Source s = Glass.Source.of(picture, m.widthPixels, m.heightPixels, dim);
-        if (gk != null) writeGlassCache(c, gk, s);
+        Glass.Source s;
+        try {
+            s = Glass.Source.of(picture, m.widthPixels, m.heightPixels, dim);
+        } catch (OutOfMemoryError e) {
+            return null;
+        }
+        if (diskKey != null && !calmFailed) writeGlassCache(c, diskKey, s);
         return s;
     }
 
     private static Bitmap readWallCache(Context c, String expectKey) {
         File dir = c.getCacheDir();
         if (dir == null) return null;
-        File kf = new File(dir, WALL_KEY), img = new File(dir, WALL_IMG);
-        if (!kf.isFile() || !img.isFile()) return null;
-        try {
-            byte[] kb = new byte[(int) Math.min(kf.length(), 4096)];
-            try (FileInputStream in = new FileInputStream(kf)) {
-                int n = in.read(kb);
-                if (n <= 0 || !expectKey.equals(new String(kb, 0, n, StandardCharsets.UTF_8))) return null;
+        synchronized (WALL_CACHE_LOCK) {
+            File kf = new File(dir, WALL_KEY), img = new File(dir, WALL_IMG);
+            if (!kf.isFile() || !img.isFile()) return null;
+            try {
+                byte[] kb = new byte[(int) Math.min(kf.length(), 4096)];
+                try (FileInputStream in = new FileInputStream(kf)) {
+                    int n = in.read(kb);
+                    if (n <= 0 || !expectKey.equals(new String(kb, 0, n, StandardCharsets.UTF_8))) return null;
+                }
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inScaled = false;
+                o.inPreferredConfig = Bitmap.Config.ARGB_8888;
+                return BitmapFactory.decodeFile(img.getPath(), o);
+            } catch (IOException | RuntimeException | OutOfMemoryError e) {
+                return null;
             }
-            BitmapFactory.Options o = new BitmapFactory.Options();
-            o.inScaled = false;
-            o.inPreferredConfig = Bitmap.Config.ARGB_8888;
-            return BitmapFactory.decodeFile(img.getPath(), o);
-        } catch (IOException | RuntimeException | OutOfMemoryError e) {
-            return null;
         }
     }
 
     private static void writeWallCache(Context c, String cacheKey, Bitmap b) {
         File dir = c.getCacheDir();
         if (dir == null) return;
-        File img = new File(dir, WALL_IMG), imgTmp = new File(dir, WALL_IMG + ".tmp");
-        File kf = new File(dir, WALL_KEY), keyTmp = new File(dir, WALL_KEY + ".tmp");
-        try {
-            try (FileOutputStream out = new FileOutputStream(imgTmp)) {
-                if (!b.compress(Bitmap.CompressFormat.JPEG, 92, out)) {
+        synchronized (WALL_CACHE_LOCK) {
+            File img = new File(dir, WALL_IMG), imgTmp = new File(dir, WALL_IMG + ".tmp");
+            File kf = new File(dir, WALL_KEY), keyTmp = new File(dir, WALL_KEY + ".tmp");
+            try {
+                try (FileOutputStream out = new FileOutputStream(imgTmp)) {
+                    if (!b.compress(Bitmap.CompressFormat.JPEG, 92, out)) {
+                        imgTmp.delete();
+                        return;
+                    }
+                }
+                // Remove old key before swapping the image so an interrupted update never pairs
+                // the new bitmap with the old key.
+                kf.delete();
+                if (!imgTmp.renameTo(img)) {
                     imgTmp.delete();
                     return;
                 }
-            }
-            if (!imgTmp.renameTo(img)) {
+                try (FileOutputStream out = new FileOutputStream(keyTmp)) {
+                    out.write(cacheKey.getBytes(StandardCharsets.UTF_8));
+                }
+                if (!keyTmp.renameTo(kf)) keyTmp.delete();
+            } catch (IOException | RuntimeException ignored) {
                 imgTmp.delete();
-                return;
+                keyTmp.delete();
             }
-            try (FileOutputStream out = new FileOutputStream(keyTmp)) {
-                out.write(cacheKey.getBytes(StandardCharsets.UTF_8));
-            }
-            if (!keyTmp.renameTo(kf)) keyTmp.delete();
-        } catch (IOException | RuntimeException ignored) {
-            imgTmp.delete();
-            keyTmp.delete();
         }
     }
 
     private static Glass.Source readGlassCache(Context c, String expectKey, int expectW, int expectH) {
         File dir = c.getCacheDir();
         if (dir == null) return null;
-        File f = new File(dir, GLASS_BIN);
-        if (!f.isFile()) return null;
-        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(f), 65536))) {
-            if (in.readInt() != CACHE_VER) return null;
-            if (!expectKey.equals(in.readUTF())) return null;
-            int w = in.readInt(), h = in.readInt();
-            if (w != expectW || h != expectH) return null;
-            int n = w * h;
-            byte[] raw = new byte[n * 4];
-            in.readFully(raw);
-            int[] clear = new int[n];
-            ByteBuffer.wrap(raw).asIntBuffer().get(clear);
-            in.readFully(raw);
-            int[] frost = new int[n];
-            ByteBuffer.wrap(raw).asIntBuffer().get(frost);
-            return Glass.Source.fromCache(w, h, clear, frost);
-        } catch (IOException | RuntimeException | OutOfMemoryError e) {
-            return null;
+        synchronized (GLASS_CACHE_LOCK) {
+            File f = new File(dir, GLASS_BIN);
+            if (!f.isFile()) return null;
+            try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(f), 65536))) {
+                if (in.readInt() != CACHE_VER) return null;
+                if (!expectKey.equals(in.readUTF())) return null;
+                int w = in.readInt(), h = in.readInt();
+                if (w != expectW || h != expectH) return null;
+                int n = w * h;
+                byte[] raw = new byte[n * 4];
+                in.readFully(raw);
+                int[] clear = new int[n];
+                ByteBuffer.wrap(raw).asIntBuffer().get(clear);
+                in.readFully(raw);
+                int[] frost = new int[n];
+                ByteBuffer.wrap(raw).asIntBuffer().get(frost);
+                return Glass.Source.fromCache(w, h, clear, frost);
+            } catch (IOException | RuntimeException | OutOfMemoryError e) {
+                return null;
+            }
         }
     }
 
     private static void writeGlassCache(Context c, String cacheKey, Glass.Source s) {
         File dir = c.getCacheDir();
         if (dir == null) return;
-        File f = new File(dir, GLASS_BIN), tmp = new File(dir, GLASS_BIN + ".tmp");
-        try {
-            int n = s.w * s.h;
-            byte[] raw = new byte[n * 4];
-            try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(tmp), 65536))) {
-                out.writeInt(CACHE_VER);
-                out.writeUTF(cacheKey);
-                out.writeInt(s.w);
-                out.writeInt(s.h);
-                ByteBuffer.wrap(raw).asIntBuffer().put(s.clear);
-                out.write(raw);
-                ByteBuffer.wrap(raw).asIntBuffer().put(s.frost);
-                out.write(raw);
+        synchronized (GLASS_CACHE_LOCK) {
+            File f = new File(dir, GLASS_BIN), tmp = new File(dir, GLASS_BIN + ".tmp");
+            try {
+                int n = s.w * s.h;
+                byte[] raw = new byte[n * 4];
+                try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(tmp), 65536))) {
+                    out.writeInt(CACHE_VER);
+                    out.writeUTF(cacheKey);
+                    out.writeInt(s.w);
+                    out.writeInt(s.h);
+                    ByteBuffer.wrap(raw).asIntBuffer().put(s.clear);
+                    out.write(raw);
+                    ByteBuffer.wrap(raw).asIntBuffer().put(s.frost);
+                    out.write(raw);
+                }
+                if (!tmp.renameTo(f)) tmp.delete();
+            } catch (IOException | RuntimeException | OutOfMemoryError ignored) {
+                tmp.delete();
             }
-            if (!tmp.renameTo(f)) tmp.delete();
-        } catch (IOException | RuntimeException | OutOfMemoryError ignored) {
-            tmp.delete();
         }
     }
 
@@ -233,7 +272,7 @@ final class Walls {
             b.recycle();
             return out;
         } catch (OutOfMemoryError e) {
-            return b;
+            return null;
         }
     }
 

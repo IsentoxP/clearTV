@@ -307,6 +307,7 @@ final class Glass {
             // filtered edge never blends in pixels of an earlier, larger lens.
             if (bitmap.getWidth() > bw) bitmap.setPixels(px, bw - 1, bw, bw, 0, 1, bh);
             if (bitmap.getHeight() > bh) bitmap.setPixels(px, (bh - 1) * bw, bw, 0, bh, bw, 1);
+            if (bitmap.getWidth() > bw && bitmap.getHeight() > bh) bitmap.setPixel(bw, bh, px[bh * bw - 1]);
         }
     }
 

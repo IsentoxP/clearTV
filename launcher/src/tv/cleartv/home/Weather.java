@@ -372,19 +372,23 @@ final class Weather {
             for (int i = 0; i < results.length(); i++) {
                 JSONObject o = results.optJSONObject(i);
                 if (o == null) continue;
-                String name = o.optString("name", "").trim();
+                String name = optText(o, "name");
                 double lat = o.optDouble("latitude", Double.NaN);
                 double lon = o.optDouble("longitude", Double.NaN);
                 if (name.isEmpty() || Double.isNaN(lat) || Double.isNaN(lon)
                         || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
-                out.add(new Place(name, o.optString("admin1", "").trim(),
-                        o.optString("country", "").trim(),
-                        o.optString("country_code", "").trim(), lat, lon));
+                out.add(new Place(name, optText(o, "admin1"),
+                        optText(o, "country"), optText(o, "country_code"), lat, lon));
             }
         } catch (JSONException e) {
             throw new IOException("bad geocoding answer", e);
         }
         return out;
+    }
+
+    /** Android's JSONObject.optString turns explicit JSON null into the literal string "null". */
+    private static String optText(JSONObject o, String key) {
+        return o.isNull(key) ? "" : o.optString(key, "").trim();
     }
 
     private static String httpGet(String url, int maxBytes) throws IOException {

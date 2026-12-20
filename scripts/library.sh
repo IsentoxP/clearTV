@@ -24,7 +24,7 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
-parse_flags "${args[@]+"${args[@]}"}"
+parse_flags ${args[@]+"${args[@]}"}
 [[ -n $SRC ]] || die "name the folder that holds library.conf: ./scripts/library.sh <folder>"
 [[ -f $SRC/library.conf ]] || die "$SRC/library.conf not found"
 

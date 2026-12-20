@@ -49,6 +49,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -77,8 +78,8 @@ public final class Home extends Activity {
     private int appliedAccent;
     /** The resumed home screen, for {@link #refreshWatch}; null while another screen is in front. */
     private static Home current;
-    /** elapsedRealtime of the last screen-on reported by Guard, 0 once acted on. */
-    private long lastWokeAt;
+    /** elapsedRealtime of the last screen-on reported by Guard or ACTION_SCREEN_ON, 0 once acted on. */
+    private long lastWokeAt, handledWokeAt;
     /** A wake older than this is not acted on: Home was resumed for another reason. */
     private static final long WAKE_WINDOW_MS = 10_000;
     private final Runnable idle = this::idleInput;
@@ -87,7 +88,8 @@ public final class Home extends Activity {
     private View scrollView;
     /** The key that ended the screensaver: its repeats and its release do nothing. */
     private int saverKey = -1;
-    private boolean resumed, landed, unlockOpened;
+    private boolean resumed, landed, unlockOpened, leavingForApp;
+    private long pausedAt;
     private String lastFocusedKind;
     private final Map<String, String> lastIds = new HashMap<>();
     private FrameLayout root;
@@ -129,6 +131,7 @@ public final class Home extends Activity {
     private boolean glassLoading;
     /** Preloaded wallpaper + glass from onCreate(); applied before Frame 1 if already ready. */
     private Future<WallReady> preWall;
+    private String preWallGlassKey;
     private AtomicBoolean preWallApplied, preGlassApplied;
 
     private static final class WallReady {
@@ -164,13 +167,17 @@ public final class Home extends Activity {
             if (changed != null) {
                 // Forget what was read from that package, a pack that would not load included:
                 // a pack installed again while another was chosen must load when chosen.
-                io.execute(() -> packs.remove(changed));
+                try {
+                    io.execute(() -> packs.remove(changed));
+                } catch (RejectedExecutionException ignored) {
+                    return;
+                }
                 loadIconPacks();
                 if (artState.contains(changed)) {
-                    for (Item it : apps.all) it.artRequested = false;
+                    for (Item it : apps.all) resetItemArt(it);
                 } else {
                     for (Item it : apps.all) {
-                        if (it.id.equals(changed)) it.artRequested = false;
+                        if (it.id.equals(changed)) resetItemArt(it);
                     }
                 }
             }
@@ -185,10 +192,13 @@ public final class Home extends Activity {
         }
     };
 
-    private final BroadcastReceiver wokeReceiver = new BroadcastReceiver() {
+    private final BroadcastReceiver screenOn = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
-            lastWokeAt = i.getLongExtra(Guard.EXTRA_WOKE_AT, SystemClock.elapsedRealtime());
+            long now = SystemClock.elapsedRealtime();
+            if (handledWokeAt != 0 && now - handledWokeAt < 2000) return;
+            handledWokeAt = now;
+            lastWokeAt = now;
             woke();
         }
     };
@@ -304,7 +314,7 @@ public final class Home extends Activity {
                 : io.submit(() -> Recent.times(this));
         tv = (TvInputManager) getSystemService(Context.TV_INPUT_SERVICE);
         setContentView(build());
-        if (!"visit".equals(cfg.get(Config.ROTATE))) preloadWall();
+        if (!cfg.rotatesOnVisit()) preloadWall();
 
         IntentFilter f = new IntentFilter();
         f.addAction(Intent.ACTION_PACKAGE_ADDED);
@@ -320,10 +330,17 @@ public final class Home extends Activity {
     }
 
     private void loadIconPacks() {
-        io.execute(() -> {
-            Map<String, String> found = IconPack.installed(getPackageManager());
-            ui.post(() -> iconPacks = found);
-        });
+        if (isDestroyed()) return;
+        try {
+            io.execute(() -> {
+                Map<String, String> found = IconPack.installed(getPackageManager());
+                ui.post(() -> {
+                    if (!isDestroyed()) iconPacks = found;
+                });
+            });
+        } catch (RejectedExecutionException ignored) {
+            // activity is tearing down
+        }
     }
 
     /**
@@ -398,37 +415,47 @@ public final class Home extends Activity {
         AtomicBoolean glassApplied = new AtomicBoolean();
         preWallApplied = wallApplied;
         preGlassApplied = glassApplied;
+        preWallGlassKey = bent;
         preWall = wallIo.submit(() -> {
-            Bitmap b = walls.load(this);
-            ui.post(() -> {
-                if (isDestroyed() || !key.equals(wallKey)) return;
-                if (wallApplied.compareAndSet(false, true)) {
-                    wall.setImageBitmap(b);
-                    if (resumed) {
-                        wall.setAlpha(0f);
-                        wall.animate().alpha(1f).setDuration(260).start();
-                    } else {
-                        wall.setAlpha(1f);
+            Bitmap b = null;
+            Glass.Source s = null;
+            try {
+                b = walls.load(this);
+                final Bitmap wallBitmap = b;
+                ui.post(() -> {
+                    if (isDestroyed() || !key.equals(wallKey)) return;
+                    if (wallApplied.compareAndSet(false, true)) {
+                        wall.setImageBitmap(wallBitmap);
+                        if (resumed) {
+                            wall.setAlpha(0f);
+                            wall.animate().alpha(1f).setDuration(260).start();
+                        } else {
+                            wall.setAlpha(1f);
+                        }
                     }
-                }
-            });
-            Glass.Source s = walls.glass(this, b);
-            ui.post(() -> {
-                if (isDestroyed() || !bent.equals(glassKey)) return;
-                if (glassApplied.compareAndSet(false, true)) {
-                    glassLoading = false;
-                    Glass.set(s, bent);
-                }
-            });
-            return new WallReady(key, bent, b, s);
+                });
+                s = walls.glass(this, b);
+                return new WallReady(key, bent, b, s);
+            } finally {
+                final Glass.Source glassSource = s;
+                ui.post(() -> {
+                    if (isDestroyed() || !bent.equals(glassKey)) return;
+                    if (glassApplied.compareAndSet(false, true)) {
+                        glassLoading = false;
+                        Glass.set(glassSource, bent);
+                    }
+                });
+            }
         });
     }
 
     /** If the cached wallpaper + glass already finished during onCreate(), apply before Frame 1. */
     private void finishPreloadWall() {
         Future<WallReady> pending = preWall;
+        String bent = preWallGlassKey;
         AtomicBoolean wallApplied = preWallApplied, glassApplied = preGlassApplied;
         preWall = null;
+        preWallGlassKey = null;
         preWallApplied = null;
         preGlassApplied = null;
         if (pending == null) return;
@@ -443,8 +470,10 @@ public final class Home extends Activity {
                 glassLoading = false;
                 Glass.set(r.source, r.glassKey);
             }
-        } catch (TimeoutException | ExecutionException ignored) {
+        } catch (TimeoutException ignored) {
             // wallIo will deliver via ui.post once ready.
+        } catch (ExecutionException ignored) {
+            if (bent != null && bent.equals(glassKey)) glassLoading = false;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
@@ -493,7 +522,10 @@ public final class Home extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        leavingForApp = false;
+        registerReceiver(screenOn, new IntentFilter(Intent.ACTION_SCREEN_ON));
         lastWokeAt = Guard.arrived(this, cfg.background());
+        if (lastWokeAt != 0) handledWokeAt = lastWokeAt;
         Filter.wake(this);
         cfg.refresh();
         Watch.daily(this);
@@ -507,7 +539,6 @@ public final class Home extends Activity {
         f.addAction(Intent.ACTION_TIME_CHANGED);
         f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         registerReceiver(time, f);
-        registerReceiver(wokeReceiver, new IntentFilter(Guard.ACTION_WOKE));
         tick();
         showWatch();
         current = this;
@@ -602,6 +633,7 @@ public final class Home extends Activity {
         saver.hide();
         scrollView.animate().cancel();
         scrollView.setAlpha(1f);
+        if (aurora != null && aurora.getVisibility() == View.VISIBLE) auroraGlassAt = 0;
     }
 
     private void saverText() {
@@ -648,9 +680,16 @@ public final class Home extends Activity {
     }
 
     @Override
+    public void startActivity(Intent intent, Bundle options) {
+        leavingForApp = true;
+        super.startActivity(intent, options);
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
         resumed = false;
+        pausedAt = leavingForApp ? 0 : SystemClock.uptimeMillis();
         if (current == this) current = null;
         Guard.left(this);
         ui.removeCallbacks(idle);
@@ -663,12 +702,13 @@ public final class Home extends Activity {
         stopColorAnimation();
         targetColor = 0;
         unregisterReceiver(time);
-        unregisterReceiver(wokeReceiver);
+        unregisterReceiver(screenOn);
         if (moving != null) stopMoving();
     }
 
     @Override
     protected void onDestroy() {
+        ui.removeCallbacksAndMessages(null);
         Sheet.closeFor(this);
         unregisterReceiver(packages);
         if (tv != null) tv.unregisterCallback(inputWatch);
@@ -704,7 +744,7 @@ public final class Home extends Activity {
         saverKey = -1;
         hideSaver();
         if (moving != null) stopMoving();
-        if (resumed) focusFirst();
+        if (resumed || (pausedAt != 0 && SystemClock.uptimeMillis() - pausedAt < 1500)) focusFirst();
     }
 
     @Override
@@ -866,7 +906,7 @@ public final class Home extends Activity {
         // The light drifts slowly: the glass over it keeps up with ten pictures a second.
         aurora.onFrame(frame -> {
             long now = SystemClock.uptimeMillis();
-            if (!glassy() || now - auroraGlassAt < 100) return;
+            if (!glassy() || saver.showing() || now - auroraGlassAt < 100) return;
             auroraGlassAt = now;
             glassKey = null;
             Glass.set(Glass.Source.soft(frame, aurora.getWidth(), aurora.getHeight(),
@@ -980,6 +1020,7 @@ public final class Home extends Activity {
                 }
                 View next = super.focusSearch(focused, direction);
                 if (next == null && direction == View.FOCUS_UP && !chips.isEmpty()) {
+                    if (focused == null) return firstChip();
                     int[] at = new int[2];
                     focused.getLocationOnScreen(at);
                     int x = at[0] + focused.getWidth() / 2;
@@ -1294,7 +1335,7 @@ public final class Home extends Activity {
         String state = artState();
         if (!state.equals(artState)) {
             artState = state;
-            for (Item it : apps.all) it.artRequested = false;
+            for (Item it : apps.all) resetItemArt(it);
         }
         render(apps);
         render(allApps);
@@ -1304,32 +1345,46 @@ public final class Home extends Activity {
         tick();
     }
 
+    private static void resetItemArt(Item it) {
+        it.artRequested = false;
+        it.artLoaded = false;
+        it.backgroundColor = 0;
+        it.colorRequested = false;
+    }
+
     /** Rebuilds the app list, keeping loaded art for every package except {@code changed}. */
     private void loadApps(String changed) {
+        if (isDestroyed()) return;
         int generation = ++appsGeneration;
-        io.execute(() -> {
-            List<Item> list = Catalog.apps(this);
-            ui.post(() -> {
-                if (generation != appsGeneration || isDestroyed()) return;
-                for (Item fresh : list) {
-                    for (Item old : apps.all) {
-                        if (old.id.equals(fresh.id) && !old.id.equals(changed) && old.artRequested) {
-                            fresh.banner = old.banner;
-                            fresh.icon = old.icon;
-                            fresh.plate = old.plate;
-                            fresh.mono = old.mono;
-                            fresh.monoSquare = old.monoSquare;
-                            fresh.artRequested = true;
-                            fresh.backgroundColor = old.backgroundColor;
+        try {
+            io.execute(() -> {
+                List<Item> list = Catalog.apps(this);
+                ui.post(() -> {
+                    if (generation != appsGeneration || isDestroyed()) return;
+                    for (Item fresh : list) {
+                        for (Item old : apps.all) {
+                            if (old.id.equals(fresh.id) && !old.id.equals(changed) && old.artLoaded) {
+                                fresh.banner = old.banner;
+                                fresh.icon = old.icon;
+                                fresh.plate = old.plate;
+                                fresh.mono = old.mono;
+                                fresh.monoSquare = old.monoSquare;
+                                fresh.artRequested = true;
+                                fresh.artLoaded = true;
+                                fresh.backgroundColor = old.backgroundColor;
+                                fresh.colorRequested = old.colorRequested;
+                            }
                         }
                     }
-                }
-                apps.all = list;
-                render(apps);
-                render(allApps);
-                dropHiddenArt();
+                    apps.all = list;
+                    render(apps);
+                    render(allApps);
+                    dropHiddenArt();
+                });
             });
-        });
+        } catch (RejectedExecutionException ignored) {
+            // activity is tearing down
+        }
     }
 
     /** Releases drawables of apps no longer shown in either apps section (#246). */
@@ -1352,6 +1407,7 @@ public final class Home extends Activity {
                 it.backgroundColor = 0;
                 it.colorRequested = false;
                 it.artRequested = false;
+                it.artLoaded = false;
             }
         }
     }
@@ -1882,8 +1938,8 @@ public final class Home extends Activity {
             if (resumed) aurora.start();
             focusBackground(focusedItem());
         } else if (aurora.getVisibility() != View.GONE) {
-            aurora.release();
             aurora.setVisibility(View.GONE);
+            aurora.release();
         }
         File video = "video".equals(mode) ? cfg.video() : null;
         if (video != null) {
@@ -1922,29 +1978,38 @@ public final class Home extends Activity {
         wallKey = key;
         glassKey = bent;
         glassLoading = true;
-        wallIo.execute(() -> {
-            Bitmap b = walls.load(this);
-            if (picture) {
-                ui.post(() -> {
-                    if (isDestroyed() || !key.equals(wallKey)) return;
-                    wall.setImageBitmap(b);
-                    if (first && resumed) {
-                        wall.setAlpha(0f);
-                        wall.animate().alpha(1f).setDuration(260).start();
-                    } else if (first) {
-                        wall.setAlpha(1f);
+        try {
+            wallIo.execute(() -> {
+                Glass.Source source = null;
+                try {
+                    Bitmap b = walls.load(this);
+                    if (picture) {
+                        ui.post(() -> {
+                            if (isDestroyed() || !key.equals(wallKey)) return;
+                            wall.setImageBitmap(b);
+                            if (first && resumed) {
+                                wall.setAlpha(0f);
+                                wall.animate().alpha(1f).setDuration(260).start();
+                            } else if (first) {
+                                wall.setAlpha(1f);
+                            }
+                        });
                     }
-                });
-            }
-            Glass.Source source = walls.glass(this, b);
-            ui.post(() -> {
-                if (isDestroyed()) return;
-                if (bent.equals(glassKey)) {
-                    glassLoading = false;
-                    Glass.set(source, bent);
+                    source = walls.glass(this, b);
+                } finally {
+                    final Glass.Source glassSource = source;
+                    ui.post(() -> {
+                        if (isDestroyed()) return;
+                        if (bent.equals(glassKey)) {
+                            glassLoading = false;
+                            Glass.set(glassSource, bent);
+                        }
+                    });
                 }
             });
-        });
+        } catch (RejectedExecutionException ignored) {
+            glassLoading = false;
+        }
     }
 
     /** Green while the DNS filter's tunnel is up, quiet grey otherwise. */
@@ -2076,6 +2141,7 @@ public final class Home extends Activity {
                     ActivityOptions.makeCustomAnimation(this, 0, 0).toBundle());
             if (pkg != null) Recent.opened(this, pkg);
         } catch (ActivityNotFoundException | SecurityException e) {
+            if (Guard.AMAZON.equals(pkg)) Guard.unpause(this);
             Toast.makeText(this, R.string.could_not_open, Toast.LENGTH_SHORT).show();
         }
     }

@@ -21,7 +21,7 @@ for a in "$@"; do
     *) place+=("$a") ;;
   esac
 done
-parse_flags "${args[@]+"${args[@]}"}"
+parse_flags ${args[@]+"${args[@]}"}
 
 number() { [[ $1 =~ ^-?[0-9]{1,3}([.,][0-9]+)?$ ]]; }
 if [[ $OFF == 0 ]]; then

@@ -29,7 +29,7 @@ conf=$FROM/home/home-export.conf
 [[ -f $conf ]] || conf=$FROM/home/home.conf
 if [[ -f $conf ]]; then
   # The launcher merges home.conf once and skips a file identical to the last one it merged.
-  tmp=$(mktemp)
+  tmp=$(mktemp "${TMPDIR:-/tmp}/cleartv-restore.XXXXXX") || die "could not create a temp file"
   trap 'rm -f "$tmp"' EXIT
   { cat "$conf"; printf '\nrestore.at=%s\n' "$(date +%s)"; } > "$tmp"
   push "$tmp" "$MEDIA/home.conf"

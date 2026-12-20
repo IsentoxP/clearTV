@@ -17,7 +17,7 @@ for a in "$@"; do
     *) args+=("$a") ;;
   esac
 done
-parse_flags "${args[@]+"${args[@]}"}"
+parse_flags ${args[@]+"${args[@]}"}
 need_device
 load_conf
 

@@ -16,9 +16,11 @@ public final class AlarmReceiver extends BroadcastReceiver {
         if (users != null && !users.isUserUnlocked()) return;
         if (Filter.CHECK.equals(action)) {
             Filter.wake(context);
-            Watch.daily(context);
+            Watch.dailyFromReceiver(context, this);
         } else if (Watch.ACTION.equals(action)) {
-            Watch.run(context);
+            Watch.runFromReceiver(context, true, this);
+        } else if (Watch.RECHECK.equals(action)) {
+            Watch.runFromReceiver(context, false, this);
         } else if (Adb.ACTION.equals(action)) {
             if (Adb.allowed(context)) Adb.keep(context);
         }

@@ -74,11 +74,22 @@ if [[ $DRY_RUN == 0 ]]; then
   else
     tmp_sec="$REPORT/settings-before-secure.txt.tmp"
     tmp_glb="$REPORT/settings-before-global.txt.tmp"
-    dev 'settings list secure' > "$tmp_sec" 2>/dev/null || true
-    dev 'settings list global' > "$tmp_glb" 2>/dev/null || true
-    if [[ -s $tmp_sec ]]; then mv "$tmp_sec" "$REPORT/settings-before-secure.txt"; else rm -f "$tmp_sec"; fi
-    if [[ -s $tmp_glb ]]; then mv "$tmp_glb" "$REPORT/settings-before-global.txt"; else rm -f "$tmp_glb"; fi
-    note "saved to ${REPORT#$ROOT/}/ (git-ignored) so restore.sh can put the exact values back"
+    sec_ok=0 glb_ok=0
+    if dev_ok 'settings list secure' > "$tmp_sec" 2>/dev/null && grep -q '=' "$tmp_sec" && ! grep -qi '^error:' "$tmp_sec"; then
+      mv "$tmp_sec" "$REPORT/settings-before-secure.txt"; sec_ok=1
+    else
+      rm -f "$tmp_sec"
+    fi
+    if dev_ok 'settings list global' > "$tmp_glb" 2>/dev/null && grep -q '=' "$tmp_glb" && ! grep -qi '^error:' "$tmp_glb"; then
+      mv "$tmp_glb" "$REPORT/settings-before-global.txt"; glb_ok=1
+    else
+      rm -f "$tmp_glb"
+    fi
+    if [[ $sec_ok == 1 && $glb_ok == 1 ]]; then
+      note "saved to ${REPORT#$ROOT/}/ (git-ignored) so restore.sh can put the exact values back"
+    else
+      note "warning: could not capture full settings snapshot (re-run preflight.sh when adb is stable)"
+    fi
   fi
 else
   note "[dry-run] would snapshot secure and global settings into ${REPORT#$ROOT/}/"

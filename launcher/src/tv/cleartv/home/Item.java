@@ -14,6 +14,7 @@ final class Item {
     boolean leanback;
     int state = -1;
     volatile boolean artRequested;
+    volatile boolean artLoaded;
     volatile Drawable banner, icon;
     /** The icon as a rounded plate ({@link Logo#plate}), or null. */
     volatile Drawable plate;

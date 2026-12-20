@@ -10,9 +10,12 @@ final class OwnWindow {
     private OwnWindow() {}
 
     static boolean showsWhatIsInFront(CharSequence cls, String coverClass, String homeClass,
-            boolean homeInFront) {
+            String ownPackage, boolean homeInFront) {
         if (cls == null) return true;
         if (coverClass.contentEquals(cls)) return false;
+        // Own non-activity windows (cold-start FrameLayout, Toast, Dialog/Sheet) never represent an
+        // activity transition: ignoring them avoids cancelling a takeover retry or clearing lastSawHome.
+        if (!cls.toString().startsWith(ownPackage + ".")) return false;
         return homeInFront || !homeClass.contentEquals(cls);
     }
 }

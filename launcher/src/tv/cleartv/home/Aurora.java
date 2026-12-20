@@ -96,7 +96,7 @@ final class Aurora extends View implements Choreographer.FrameCallback {
     /** Off: also drops the bitmap, about 130 KB at 1080p. */
     void release() {
         stop();
-        if (frame != null) frame.recycle();
+        // Leave collection to GC so RenderThread never reads a synchronously recycled bitmap.
         frame = null;
         canvas = null;
     }
@@ -130,7 +130,6 @@ final class Aurora extends View implements Choreographer.FrameCallback {
     protected void onDraw(Canvas out) {
         int w = Math.max(1, getWidth() / SCALE), h = Math.max(1, getHeight() / SCALE);
         if (frame == null || frame.getWidth() != w || frame.getHeight() != h) {
-            if (frame != null) frame.recycle();
             frame = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             canvas = new Canvas(frame);
         }

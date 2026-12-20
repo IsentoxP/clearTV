@@ -113,7 +113,8 @@ function Invoke-Adb([string[]]$ArgsList) {
     } finally {
         $ErrorActionPreference = $prev
     }
-    return ($out | ForEach-Object { $_.ToString() }) -join "`n"
+    if ($null -eq $out) { return "" }
+    return ($out | Where-Object { $null -ne $_ } | ForEach-Object { $_.ToString() }) -join "`n"
 }
 
 function Invoke-Dev([string]$Cmd) {
@@ -130,8 +131,15 @@ function Connect-Tv {
 
     if ($Ip -ne "") {
         $target = if ($Ip -match ':\d+$') { $Ip } else { "$Ip`:5555" }
-        Write-Info "Connecting to $target ..."
+        Write-Info "Connecting to $target ... (if prompted on the TV, check 'Always allow' and click OK)"
         Write-Info (Invoke-Adb @("connect", $target))
+        Start-Sleep -Seconds 2
+        $state = (Invoke-Adb @("-s", $target, "get-state")).Trim()
+        if ($state -ne "device") {
+            Write-Info "Waiting for TV authorization... press Enter once you accepted the prompt on the TV."
+            Read-Host | Out-Null
+            Write-Info (Invoke-Adb @("connect", $target))
+        }
         $script:Serial = $target
     } elseif ($devices.Count -eq 1) {
         Write-Info "Detected connected TV: $($devices[0])"
@@ -181,7 +189,7 @@ function Connect-Tv {
 }
 
 function Put-Secure([string]$Key, [string]$Val) {
-    $arg = if ($Val -eq "") { '""' } else { $Val }
+    $arg = if ($Val -eq "") { "''" } else { $Val }
     Invoke-Dev "settings put secure $Key $arg" | Out-Null
     $got = Invoke-Dev "settings get secure $Key"
     if ($got -eq $Val -or ($Val -eq "" -and $got -eq "null")) { return }
@@ -344,7 +352,13 @@ function Undo-LauncherOnly {
 
 function Grant-AdbKeep {
     Write-Title "Keep ADB enabled after reboots"
-    Invoke-Dev "pm grant $Pkg android.permission.WRITE_SECURE_SETTINGS" | Out-Null
+    $res = Invoke-Dev "pm grant $Pkg android.permission.WRITE_SECURE_SETTINGS"
+    $dump = Invoke-Dev "dumpsys package $Pkg"
+    if ($dump -notmatch 'WRITE_SECURE_SETTINGS:\s*granted=true') {
+        $detail = if ($res -ne "") { ": $res" } else { " (is $Pkg installed?)" }
+        Write-Err "Could not grant WRITE_SECURE_SETTINGS$detail"
+        exit 1
+    }
     Write-Host "  Permission granted. clearTV will re-enable ADB automatically after reboots." -ForegroundColor Green
 }
 
@@ -357,7 +371,7 @@ function Invoke-GitBash([string]$Command) {
     if ($unixRoot -match '^([A-Za-z]):/(.*)$') {
         $unixRoot = "/" + $Matches[1].ToLower() + "/" + $Matches[2]
     }
-    $escapedRoot = $unixRoot -replace "'", "'\\''"
+    $escapedRoot = $unixRoot -replace "'", "'\''"
     & $bash -lc "cd '$escapedRoot' && $Command"
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }

@@ -6,7 +6,7 @@ ADB=${ADB:-adb}
 # Git Bash (MSYS2) on Windows rewrites arguments that look like Unix paths, so
 # `adb push x /sdcard/...` would target "C:/Program Files/Git/sdcard/...". Device paths
 # must reach adb unchanged. Other shells ignore this variable.
-export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:+$MSYS2_ARG_CONV_EXCL;}/sdcard;/data;/storage;/system"
+export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:+$MSYS2_ARG_CONV_EXCL;}/sdcard;/data;/storage;/system;/proc"
 DRY_RUN=${DRY_RUN:-0}
 ASSUME_YES=${ASSUME_YES:-0}
 NO_REBOOT=${NO_REBOOT:-0}
@@ -23,7 +23,7 @@ SDK=${SDK:-0}
 # Preferences written by scripts/configure.sh. Absent file = defaults: remove no
 # app, keep Prime Video and Alexa, PRIME=1, ALEXA=1, LAUNCHER=1, DNSFILTER=1.
 load_conf() {
-  [[ -f $CONF ]] && source "$CONF"
+  if [[ -f $CONF ]]; then eval "$(tr -d '\r' < "$CONF")"; fi
   KEEP_APPS=${KEEP_APPS:-}; REMOVE_EXTRA=${REMOVE_EXTRA:-}
   PRIME=${PRIME:-1}; ALEXA=${ALEXA:-1}; LAUNCHER=${LAUNCHER:-1}; DNSFILTER=${DNSFILTER:-1}
   SYSTEM_DNS=${SYSTEM_DNS:-0}
@@ -162,8 +162,10 @@ use_device_report() {
   id=$(dev1 getprop ro.serialno)
   [[ -n $id ]] || id=$(dev1 settings get secure android_id)
   REPORT="$base/${model:-tv}-$(printf '%s' "$id" | cksum | awk '{print $1}')"
-  mkdir -p "$REPORT"
-  adopt_flat_report "$base"
+  if [[ $DRY_RUN == 0 ]]; then
+    mkdir -p "$REPORT"
+    adopt_flat_report "$base"
+  fi
 }
 
 # clearTV before 1.13 wrote report/settings-before-*.txt and debloat.txt in report/ itself,

@@ -3,6 +3,7 @@ package tv.cleartv.home;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.graphics.Canvas;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -57,7 +58,18 @@ final class Sheet {
         }
         list = new LinearLayout(c);
         list.setOrientation(LinearLayout.VERTICAL);
-        ScrollView scroll = new ScrollView(c);
+        ScrollView scroll = new ScrollView(c) {
+            // GlassPanel turns off child clipping for its lens and shadows, so clip vertically
+            // here to keep scrolled rows from drawing over the title and message above.
+            @Override
+            public void draw(Canvas canvas) {
+                int save = canvas.save();
+                canvas.clipRect(getScrollX() - getWidth(), getScrollY(),
+                        getScrollX() + 2 * getWidth(), getScrollY() + getHeight());
+                super.draw(canvas);
+                canvas.restoreToCount(save);
+            }
+        };
         scroll.setFocusable(false);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -112,6 +124,14 @@ final class Sheet {
         dialog.getWindow().setSoftInputMode(
                 android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         return f;
+    }
+
+    /** Runs when the user cancels the sheet (e.g. BACK key). */
+    Sheet onCancel(Runnable run) {
+        dialog.setOnCancelListener(d -> {
+            if (run != null) run.run();
+        });
+        return this;
     }
 
     /** A row that closes the sheet and then runs. */

@@ -3,6 +3,7 @@ package tv.cleartv.home;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Rect;
+import android.view.KeyEvent;
 import android.view.View;
 import android.widget.ScrollView;
 
@@ -48,6 +49,27 @@ final class ListScroll extends ScrollView implements GlassPanel.Settling {
     @Override
     protected int computeScrollDeltaToGetChildRectOnScreen(Rect r) {
         return 0;
+    }
+
+    /** Up and down only move focus; prevent ScrollView.arrowScroll from fighting Glide. */
+    @Override
+    public boolean executeKeyEvent(KeyEvent e) {
+        switch (e.getKeyCode()) {
+            case KeyEvent.KEYCODE_DPAD_UP:
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+            case KeyEvent.KEYCODE_PAGE_UP:
+            case KeyEvent.KEYCODE_PAGE_DOWN:
+            case KeyEvent.KEYCODE_SPACE:
+                return false;
+            default:
+                return super.executeKeyEvent(e);
+        }
+    }
+
+    @Override
+    protected void onOverScrolled(int scrollX, int scrollY, boolean clampedX, boolean clampedY) {
+        super.onOverScrolled(scrollX, scrollY, clampedX, clampedY);
+        if (!self) glide.reset(getScrollY());
     }
 
     @Override

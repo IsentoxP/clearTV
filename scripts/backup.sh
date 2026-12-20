@@ -17,17 +17,24 @@ OUT="$ROOT/backups/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT/home" "$OUT/dnsfilter" "$OUT/blocklists" || die "cannot create $OUT"
 
 step "home screen"
-"$ADB" -s "$SERIAL" pull "/sdcard/Android/media/$PKG/." "$OUT/home/" >/dev/null 2>&1 ||
-  die "could not read /sdcard/Android/media/$PKG"
-if [[ -f $OUT/home/home-export.conf ]]; then
-  when=$(sed -n "s/^# exported //p" "$OUT/home/home-export.conf" | tr -d "\r")
-  [[ -n $when ]] || when=$(date -r "$OUT/home/home-export.conf" "+%Y-%m-%d %H:%M" 2>/dev/null ||
-    stat -f "%Sm" -t "%Y-%m-%d %H:%M" "$OUT/home/home-export.conf" 2>/dev/null || true)
-  note "settings: home-export.conf (${when:-unknown date})"
+rc=0
+has_media=$(dev_ok "if [ -d /sdcard/Android/media/$PKG ]; then echo ok; fi") || rc=$?
+[[ $rc == 2 ]] && die "device $SERIAL stopped responding — reconnect and re-run"
+if [[ $(printf '%s\n' "$has_media" | head -1 | tr -d '\r') == ok ]]; then
+  "$ADB" -s "$SERIAL" pull "/sdcard/Android/media/$PKG/." "$OUT/home/" >/dev/null 2>&1 ||
+    die "could not read /sdcard/Android/media/$PKG"
+  if [[ -f $OUT/home/home-export.conf ]]; then
+    when=$(sed -n "s/^# exported //p" "$OUT/home/home-export.conf" | tr -d "\r")
+    [[ -n $when ]] || when=$(date -r "$OUT/home/home-export.conf" "+%Y-%m-%d %H:%M" 2>/dev/null ||
+      stat -f "%Sm" -t "%Y-%m-%d %H:%M" "$OUT/home/home-export.conf" 2>/dev/null || true)
+    note "settings: home-export.conf (${when:-unknown date})"
+  else
+    note "no home-export.conf: on the TV, Options > Export settings, then run this again for the newest settings"
+  fi
+  note "wallpapers: $(ls "$OUT/home/wallpapers" 2>/dev/null | wc -l | tr -d ' ')"
 else
-  note "no home-export.conf: on the TV, Options > Export settings, then run this again for the newest settings"
+  note "no media folder yet (/sdcard/Android/media/$PKG)"
 fi
-note "wallpapers: $(ls "$OUT/home/wallpapers" 2>/dev/null | wc -l | tr -d ' ')"
 
 step "packages"
 dev 'pm list packages -d' | tr -d '\r' | sed 's/^package://' | sort > "$OUT/disabled-packages.txt"

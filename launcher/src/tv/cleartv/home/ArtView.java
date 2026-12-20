@@ -130,7 +130,12 @@ final class ArtView extends FrameLayout implements SurfaceHolder.Callback {
      */
     static List<String[]> parse(List<String> lines) {
         List<String[]> out = new ArrayList<>();
+        boolean first = true;
         for (String line : lines) {
+            if (first) {
+                first = false;
+                if (!line.isEmpty() && line.charAt(0) == '\uFEFF') line = line.substring(1);
+            }
             if (line.startsWith("#") || line.trim().isEmpty()) continue;
             String[] f = line.split("\t", -1);
             String name = f[0].trim();
@@ -207,6 +212,7 @@ final class ArtView extends FrameLayout implements SurfaceHolder.Callback {
         ui.removeCallbacks(hideCaption);
         if (fade != null) fade.cancel();
         if (captionFade != null) captionFade.cancel();
+        caption = 0f;
     }
 
     @Override

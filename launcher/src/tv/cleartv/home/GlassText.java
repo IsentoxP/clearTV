@@ -225,7 +225,7 @@ final class GlassText extends TextView implements ViewTreeObserver.OnPreDrawList
         if (px.length < w * h) px = new int[w * h];
         milk(px, w, h, s, sx / Glass.SCALE, sy / Glass.SCALE);
         if (frosted == null || frosted.getWidth() != w || frosted.getHeight() != h) {
-            if (frosted != null) frosted.recycle();
+            // Do not recycle() synchronously: RenderThread may still reference the prior BitmapShader.
             frosted = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         }
         frosted.setPixels(px, 0, w, 0, 0, w, h);

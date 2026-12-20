@@ -17,6 +17,7 @@ import java.io.File;
  */
 final class Backdrop extends TextureView implements TextureView.SurfaceTextureListener {
     private File file;
+    private long fileStamp;
     private boolean wanted;
     private MediaPlayer player;
     private Surface surface;
@@ -32,11 +33,13 @@ final class Backdrop extends TextureView implements TextureView.SurfaceTextureLi
 
     /** Plays {@code f} while the screen is in front; null stops and forgets. */
     void play(File f) {
-        if (f == null ? file != null : !f.equals(file)) {
+        long stamp = f == null ? 0 : f.lastModified() * 31 + f.length();
+        if (f == null ? file != null : (!f.equals(file) || stamp != fileStamp)) {
             release();
             position = 0;
         }
         file = f;
+        fileStamp = stamp;
         wanted = f != null;
         open();
     }

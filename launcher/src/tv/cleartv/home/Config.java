@@ -196,18 +196,20 @@ final class Config {
 
     private static Config instance;
 
-    final File dir;
-    private final boolean externalDir;
-    private final File file;
+    private final Context app;
+    private final Object exportLock = new Object();
+    private File dir;
+    private boolean externalDir;
+    private File file;
     /** The app's media folder, /sdcard/Android/media/tv.cleartv.home: adb can write there. */
-    private final File shared;
-    private final File sharedFile;
+    private File shared;
+    private File sharedFile;
     /** What was last applied from the media folder, so the same push is not applied twice. */
-    private final File appliedFile;
+    private File appliedFile;
     private final Map<String, String> values = new LinkedHashMap<>();
     private long signature = Long.MIN_VALUE;
     private int version;
-    private long visits;
+    private volatile long visits;
 
     private static File firstMedia(Context c) {
         File[] media = c.getExternalMediaDirs();
@@ -216,35 +218,69 @@ final class Config {
 
     static synchronized Config get(Context c) {
         Context app = c.getApplicationContext();
-        if (instance == null
-                || (!instance.externalDir && app.getExternalFilesDir(null) != null)
-                || (instance.shared == null && firstMedia(app) != null)) {
+        if (instance == null) {
             instance = new Config(app);
+        } else {
+            instance.ensureStorage();
         }
         return instance;
     }
 
     private Config(Context c) {
-        File external = c.getExternalFilesDir(null);
+        app = c;
+        initStorage();
+        refresh();
+    }
+
+    private void initStorage() {
+        File external = app.getExternalFilesDir(null);
         externalDir = external != null;
-        dir = externalDir ? external : c.getFilesDir();
+        dir = externalDir ? external : app.getFilesDir();
         file = new File(dir, FILE);
         // Fire OS 8 (Android 11) hides /sdcard/Android/data/<pkg> from adb, so nothing can be
         // pushed into the app's own folder. The app's media folder is still writable by adb,
         // so it is used as a second source: wallpapers are read from it, and a settings file
         // pushed there is merged in once.
-        shared = firstMedia(c);
+        shared = firstMedia(app);
         sharedFile = shared == null ? null : new File(shared, FILE);
         appliedFile = new File(dir, FILE + ".applied");
-        refresh();
+    }
+
+    /** Picks up external/media storage if it mounted after startup, without stranding holders. */
+    private synchronized void ensureStorage() {
+        boolean changed = false;
+        if (!externalDir) {
+            File external = app.getExternalFilesDir(null);
+            if (external != null) {
+                externalDir = true;
+                dir = external;
+                file = new File(dir, FILE);
+                appliedFile = new File(dir, FILE + ".applied");
+                changed = true;
+            }
+        }
+        if (shared == null) {
+            File m = firstMedia(app);
+            if (m != null) {
+                shared = m;
+                sharedFile = new File(shared, FILE);
+                changed = true;
+            }
+        }
+        if (changed) signature = Long.MIN_VALUE;
+    }
+
+    synchronized File dir() {
+        return dir;
     }
 
     /** Changes every time a setting changes, from the UI or from the file on disk. */
-    int version() {
+    synchronized int version() {
         return version;
     }
 
     synchronized void refresh() {
+        ensureStorage();
         long sig = signature();
         if (sig == signature) return;
         Map<String, String> loaded = null;
@@ -297,8 +333,14 @@ final class Config {
             return;
         }
         if (incoming.isEmpty()) return;
-        Map<String, String> applied = appliedFile.isFile() ? parse(appliedFile) : null;
-        if (applied != null && incoming.equals(applied)) return;
+        if (appliedFile.isFile()) {
+            Map<String, String> applied = parse(appliedFile);
+            if (applied == null) {
+                signature = Long.MIN_VALUE;
+                return;
+            }
+            if (incoming.equals(applied)) return;
+        }
         Map<String, String> merged = new LinkedHashMap<>(values);
         merged.putAll(incoming);
         // The marker goes first and is taken back if the settings cannot be saved, so an import
@@ -350,14 +392,19 @@ final class Config {
      * restores it. Returns the copy, or null when it could not be written.
      */
     File export() {
-        if (shared == null || (!shared.isDirectory() && !shared.mkdirs())) return null;
+        File targetDir;
         Map<String, String> snapshot;
         synchronized (this) {
+            ensureStorage();
+            targetDir = shared;
             snapshot = new LinkedHashMap<>(values);
         }
-        File copy = new File(shared, EXPORT);
+        if (targetDir == null || (!targetDir.isDirectory() && !targetDir.mkdirs())) return null;
+        File copy = new File(targetDir, EXPORT);
         String when = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT).format(new java.util.Date());
-        return writeSettings(copy, snapshot, "# exported " + when + "\n") ? copy : null;
+        synchronized (exportLock) {
+            return writeSettings(copy, snapshot, "# exported " + when + "\n") ? copy : null;
+        }
     }
 
     private static boolean writeSettings(File target, Map<String, String> settings) {
@@ -445,7 +492,7 @@ final class Config {
         save();
     }
 
-    int accent() {
+    synchronized int accent() {
         String v = values.get(ACCENT.key);
         if (v != null && v.startsWith("#")) {
             try {
@@ -470,6 +517,19 @@ final class Config {
         int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         return h >= 6 && h < 11 ? "wald" : h >= 11 && h < 17 ? "ozean"
                 : h >= 17 && h < 21 ? "abendrot" : "nebel";
+    }
+
+    /** True when visited() in onResume() will advance the chosen wallpaper. */
+    boolean rotatesOnVisit() {
+        String bg = get(BACKGROUND);
+        if (!"image".equals(bg) && !"adaptive-tint".equals(bg)) return false;
+        String rot = get(ROTATE);
+        if ("visit".equals(rot)) return true;
+        if ("daytime".equals(rot)) {
+            List<File> pool = wallpapers();
+            return !pool.isEmpty() && forPeriod(pool, period()) != null;
+        }
+        return false;
     }
 
     /** Counts returns to the home screen, for the "visit" rotation. */
@@ -527,7 +587,7 @@ final class Config {
     /** Background › Video file: background.mp4 next to home.conf, the app's folder first. */
     static final String VIDEO = "background.mp4";
 
-    File video() {
+    synchronized File video() {
         File own = new File(dir, VIDEO);
         if (own.isFile()) return own;
         File media = shared == null ? null : new File(shared, VIDEO);
@@ -535,9 +595,14 @@ final class Config {
     }
 
     List<File> wallpapers() {
+        File ownDir, mediaDir;
+        synchronized (this) {
+            ownDir = dir;
+            mediaDir = shared;
+        }
         List<File> out = new ArrayList<>();
-        addPictures(new File(dir, WALLPAPERS), out);
-        if (shared != null) addPictures(new File(shared, WALLPAPERS), out);
+        addPictures(new File(ownDir, WALLPAPERS), out);
+        if (mediaDir != null) addPictures(new File(mediaDir, WALLPAPERS), out);
         Collections.sort(out, new Comparator<File>() {
             @Override
             public int compare(File a, File b) {
@@ -549,7 +614,7 @@ final class Config {
     }
 
     /** The library folder that holds a library.conf: the app's own first, then the media one. */
-    File libraryDir() {
+    synchronized File libraryDir() {
         File own = new File(dir, LIBRARY_DIR);
         if (new File(own, LIBRARY_FILE).isFile()) return own;
         if (shared != null) {
@@ -597,11 +662,16 @@ final class Config {
             int n = pool.size();
             return pool.get((int) (((step + offset()) % n + n) % n));
         }
+        File ownDir, mediaDir;
+        synchronized (this) {
+            ownDir = dir;
+            mediaDir = shared;
+        }
         for (String name : new String[] {"wallpaper.jpg", "wallpaper.jpeg", "wallpaper.png", "wallpaper.webp"}) {
-            File f = new File(dir, name);
+            File f = new File(ownDir, name);
             if (f.isFile()) return f;
-            if (shared != null) {
-                File s = new File(shared, name);
+            if (mediaDir != null) {
+                File s = new File(mediaDir, name);
                 if (s.isFile()) return s;
             }
         }

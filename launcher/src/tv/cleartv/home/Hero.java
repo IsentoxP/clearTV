@@ -50,7 +50,7 @@ final class Hero extends FrameLayout {
     private final GradientDrawable ring = new GradientDrawable();
     private List<Library.Entry> entries = new ArrayList<>();
     private String entriesKey = "";
-    private int index, top = -1, generation;
+    private int index, shownIndex = -1, top = -1, generation;
     private boolean running;
     private ObjectAnimator fade;
 
@@ -148,6 +148,7 @@ final class Hero extends FrameLayout {
                 v.setImageDrawable(null);
             }
             top = -1;
+            shownIndex = -1;
             return;
         }
         setVisibility(VISIBLE);
@@ -163,7 +164,7 @@ final class Hero extends FrameLayout {
     void start() {
         running = true;
         reschedule(INTERVAL_MS);
-        if (top >= 0) zoom(top);
+        if (top >= 0 && shownIndex == index) zoom(top);
         else if (!entries.isEmpty()) show(index, false);
     }
 
@@ -248,6 +249,7 @@ final class Hero extends FrameLayout {
             addView(out, 0, new LayoutParams(MATCH, MATCH));
         }
         top = next;
+        shownIndex = index;
         if (fade != null) fade.cancel();
         if (!animate || out == null) {
             in.setAlpha(1f);
