@@ -31,53 +31,21 @@
   <img src="docs/images/accents-light.png" alt="Daily Shifting Accents: Slate Blue, Petrol, Lavender, Terracotta" width="100%">
 </picture>
 
-<sub><b>Daily Shifting Accents</b> — “Nebula in the accent” shifts softly every morning across 6 calm palettes, alongside built-in scenes (<i>Ocean</i>, <i>Sunset</i>, <i>Nebula</i>, <i>Forest</i>, <i>Graphite</i>, <i>Slate</i>) and custom wallpapers</sub>
+<br><br>
+
+<img src="docs/images/demo.gif" alt="clearTV in motion: spring-physics dock, Liquid Glass focus lens, and 4-day glass weather forecast" width="880">
+<br>
+<sub><b>In motion</b> — critically damped spring dock, half-res CPU refraction lens, and 4-day Open-Meteo glass forecast</sub>
+
+<br><br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/details-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/details-light.png">
+  <img src="docs/images/details-light.png" alt="On-TV Options drawer in Lavender and Calm Screensaver in Petrol" width="100%">
+</picture>
 
 </div>
-
-<br>
-
-<div align="center">
-  <img src="docs/images/demo.gif" alt="clearTV in motion: spring-physics dock, Liquid Glass focus lens, and 4-day glass weather forecast" width="880">
-  <br>
-  <sub><b>In motion</b> — critically damped spring dock, half-res CPU refraction lens, and 4-day Open-Meteo glass forecast</sub>
-</div>
-
-<br>
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/options.jpg" alt="On-TV Options drawer in Liquid Glass style"></td>
-    <td width="50%"><img src="docs/images/saver.jpg" alt="Calm screensaver with clock, date, and weather"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub><b>On-TV Options</b> — spring-gliding glass drawer</sub></td>
-    <td align="center"><sub><b>Screensaver</b> — large clock, date, and weather</sub></td>
-  </tr>
-</table>
-
-<br>
-
-<table>
-  <tr>
-    <td align="center" width="25%">
-      <strong>0 Ads</strong><br>
-      <sub>No Amazon feed, no sponsored rows, no recommendations</sub>
-    </td>
-    <td align="center" width="25%">
-      <strong>~1 MB · 0 Libraries</strong><br>
-      <sub>Pure Java · ~9 ms dock · 0 redraws while idle</sub>
-    </td>
-    <td align="center" width="25%">
-      <strong>No Root</strong><br>
-      <sub>Runs entirely over ADB, never writes to <code>/system</code></sub>
-    </td>
-    <td align="center" width="25%">
-      <strong>100% Reversible</strong><br>
-      <sub>One command restores stock Fire OS completely</sub>
-    </td>
-  </tr>
-</table>
 
 ---
 
