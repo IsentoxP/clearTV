@@ -13,6 +13,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -24,6 +25,8 @@ jobs:
           done
 
       - name: Install SDK-free build tools and patch android.jar
+        env:
+          APT_LIMIT: 90
         run: bash glass-tools/setup.sh
 
       - name: Generate ephemeral CI signing keystore
