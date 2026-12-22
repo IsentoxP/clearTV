@@ -23,7 +23,7 @@ No ads, no account, no tracking, no root. About 0.3 MB, and everything can be un
 
 <br>
 
-<img src="docs/images/demo.gif" alt="Moving along the dock, then previewing pictures in Options" width="800">
+<img src="docs/images/demo.webp" alt="Moving along the dock, opening a folder, the Now playing card and the quick settings" width="1000">
 
 </div>
 
@@ -33,13 +33,11 @@ No ads, no account, no tracking, no root. About 0.3 MB, and everything can be un
 
 Dock, clock and focus lens bend the picture behind them, and the app tiles are clear glass as well, so it shows through them. Let the picture change by time of day or get a new one daily, use your own photos, or go pure black for OLED.
 
-<br>
-
-<img src="docs/images/details.webp" alt="The weather window with an hourly curve and four days, and the screensaver with a glass clock" width="100%">
-
 ---
 
 ## Features
+
+<img src="docs/images/details.webp" alt="Quick settings, an open folder, the weather window with an hourly curve and four days, and the screensaver with a glass clock" width="100%">
 
 | | |
 |---|---|
