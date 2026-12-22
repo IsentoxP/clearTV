@@ -59,7 +59,7 @@ attention. Once a week, the launcher exports `home-export.conf` as a local backu
 | | App tile style | **Original**, Afterglow (label inside tile, brand tint) |
 | | App logos | **Original**, Accent colour (white silhouette on accent tile) |
 | | Chip style | Text, **Icons** |
-| | Clock, Greeting, Weather, Weather location | **System**/24-hour/12-hour (all in frosted glass); Greeting and Weather **Shown**; on-TV city search via Open-Meteo |
+| | Clock, Greeting, Weather, Weather location, Temperature | **System**/24-hour/12-hour (all in frosted glass); Greeting and Weather **Shown**; on-TV city search via Open-Meteo; Temperature **System**/Celsius/Fahrenheit |
 | | Screensaver | **Off**, 3, 5, 10 min: large clock, date, and weather centered on screen |
 | | Screensaver background | **Home background**, Black (OLED) |
 | | Screensaver burn-in protection | **Off**, On: clock and text move a little every minute |

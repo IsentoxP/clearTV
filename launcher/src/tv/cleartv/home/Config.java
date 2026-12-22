@@ -107,6 +107,10 @@ final class Config {
     static final Choice WEATHER = new Choice("weather", "Weather", "on",
             new String[] {"on", "off"},
             new String[] {"Shown", "Hidden"});
+    /** System: Fahrenheit where the TV's region uses it (Weather.fahrenheit). */
+    static final Choice WEATHER_UNIT = new Choice("weather_unit", "Temperature", "auto",
+            new String[] {"auto", "c", "f"},
+            new String[] {"System", "Celsius (°C)", "Fahrenheit (°F)"});
     /** Minutes on the home screen with no key before only clock, date and weather stay (Saver). */
     static final Choice SAVER = new Choice("screensaver", "Screensaver", "off",
             new String[] {"off", "3", "5", "10"},

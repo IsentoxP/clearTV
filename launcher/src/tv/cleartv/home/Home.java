@@ -663,7 +663,7 @@ public final class Home extends Activity {
         saver.date.setText(date.getText());
         saver.drift("on".equals(cfg.get(Config.SAVER_SHIFT)), minuteOfDay(new Date()));
         Weather.Now w = "on".equals(cfg.get(Config.WEATHER))
-                && Weather.url(cfg.get(Weather.LAT, null), cfg.get(Weather.LON, null)) != null ? weatherNow : null;
+                && Weather.url(cfg) != null ? weatherNow : null;
         if (w == null || !w.fresh(System.currentTimeMillis())) saver.weather(null, 0, true);
         else saver.weather(Weather.degrees(w.temp) + "   " + getString(WeatherView.words(w.code)),
                 Weather.kind(w.code), w.day);
@@ -1095,7 +1095,7 @@ public final class Home extends Activity {
         weather.setOnFocusChangeListener((v, has) -> {
             if (has) focusBackground(null);
         });
-        weatherUrl = Weather.url(cfg.get(Weather.LAT, null), cfg.get(Weather.LON, null));
+        weatherUrl = Weather.url(cfg);
         weatherNow = Weather.load(this, weatherUrl);
         meter = new Meter(this);
         meter.setWords(getString(R.string.meter_title), getString(R.string.meter_free),
@@ -1880,7 +1880,7 @@ public final class Home extends Activity {
      */
     private void weatherTick() {
         long now = System.currentTimeMillis();
-        String url = Weather.url(cfg.get(Weather.LAT, null), cfg.get(Weather.LON, null));
+        String url = Weather.url(cfg);
         if (!"on".equals(cfg.get(Config.WEATHER)) || url == null) {
             weatherUrl = url;
             if (url == null) weatherNow = null;

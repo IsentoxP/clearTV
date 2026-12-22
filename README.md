@@ -70,7 +70,7 @@
 
 ### 📺 Everyday TV Experience
 
-- **Account-free Weather** — Powered by [Open-Meteo](https://open-meteo.com) with crisp icons right beneath the clock. Search your city directly on the TV (**Options › Weather location**) and press **OK** on the weather line for a 4-day forecast. Completely off until you set a location.
+- **Account-free Weather** — Powered by [Open-Meteo](https://open-meteo.com) with crisp icons right beneath the clock. Search your city directly on the TV (**Options › Weather location**) and press **OK** on the weather line for a 4-day forecast, in °C or °F. Completely off until you set a location.
 - **Calm Screensaver** — Clean clock, date, and weather centered on the wallpaper (or on pure black) after 3, 5, or 10 minutes of inactivity. Optional burn-in protection moves it a little every minute.
 - **HDMI Inputs & Extras** — Switch HDMI inputs and Live TV directly from the home screen; optional Art Mode gallery, Library banner, and ADW/Nova icon packs.
 - **Spring-Physics Navigation** — Dock and Options list glide with critically damped springs instead of snapping; **0 frames rendered** while idle.

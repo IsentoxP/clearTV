@@ -128,6 +128,9 @@ final class GlassText extends TextView implements ViewTreeObserver.OnPreDrawList
         float y = getExtendedPaddingTop() + layout.getLineBaseline(0);
         TextPaint paint = getPaint();
         path.reset();
+        // Path.op leaves its result for the even-odd rule, and neither reset() nor addPath() sets
+        // it: without this, the holes of A, P, 4 or 8 were filled in from a start in 12-hour mode.
+        path.setFillType(Path.FillType.EVEN_ODD);
         List<Path> runs = new ArrayList<>(2);
         List<Float> scales = new ArrayList<>(2);
         if (raw instanceof Spanned

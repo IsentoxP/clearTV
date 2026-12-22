@@ -1,0 +1,2 @@
+* Fahrenheit: Options, Temperature (follows the region of the TV by default)
+* Fixed: A and P of AM/PM were filled in

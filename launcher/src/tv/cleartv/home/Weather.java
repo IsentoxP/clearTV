@@ -83,6 +83,21 @@ final class Weather {
                 + "&timezone=auto&forecast_days=" + DAYS;
     }
 
+    /** The request for the place and the unit in {@code cfg}; the unit is part of the address, so
+     * an answer kept in the other unit is never shown. */
+    static String url(Config cfg) {
+        String url = url(cfg.get(LAT, null), cfg.get(LON, null));
+        return url != null && fahrenheit(cfg.get(Config.WEATHER_UNIT)) ? url + "&temperature_unit=fahrenheit" : url;
+    }
+
+    /** Regions that give the weather in Fahrenheit. */
+    private static final List<String> FAHRENHEIT = java.util.Arrays.asList(
+            "US", "PR", "GU", "VI", "AS", "MP", "UM", "BS", "BZ", "KY", "LR", "PW", "FM", "MH");
+
+    private static boolean fahrenheit(String unit) {
+        return "f".equals(unit) || "auto".equals(unit) && FAHRENHEIT.contains(Locale.getDefault().getCountry());
+    }
+
     private static Double degrees(String s, double max) {
         if (s == null) return null;
         try {
@@ -130,7 +145,7 @@ final class Weather {
         }
     }
 
-    /** One answer: whole degrees Celsius, the WMO weather code, when it was fetched, the days. */
+    /** One answer: whole degrees in the unit asked for, the WMO weather code, when it was fetched, the days. */
     static final class Now {
         final int temp, code, max, min;
         final boolean day;

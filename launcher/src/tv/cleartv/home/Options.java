@@ -111,6 +111,7 @@ public final class Options extends Activity {
         add(list, R.string.group_design, Config.GLASS, Config.ACCENT, Config.TILES, Config.LAYOUT,
                 Config.POSITION, Config.LABELS, Config.TILE_STYLE, Config.LOGOS, Config.CHIPS, Config.CLOCK, Config.GREETING, Config.WEATHER);
         list.addView(weatherLocationRow());
+        list.addView(choice(Config.WEATHER_UNIT));
         for (Config.Choice c : new Config.Choice[] {Config.SAVER, Config.SAVER_LOOK, Config.SAVER_SHIFT,
                 Config.EVENING, Config.MEMORY}) {
             list.addView(choice(c));
@@ -384,6 +385,7 @@ public final class Options extends Activity {
             boolean off = c == Config.SCENE && !"scene".equals(back) && !("image".equals(back) && !hasCustomWall)
                     || c == Config.GLASS && !hasWall && !"aurora".equals(back)
                     || c == Config.TONE && !hasWall
+                    || c == Config.WEATHER_UNIT && ("off".equals(cfg.get(Config.WEATHER)) || weatherPlaceSummary() == null)
                     || (c == Config.SAVER_LOOK || c == Config.SAVER_SHIFT) && "off".equals(cfg.get(Config.SAVER))
                     || (c == Config.DIM || c == Config.ROTATE)
                     && !"image".equals(back)

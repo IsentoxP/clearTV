@@ -122,6 +122,10 @@
     <string name="choice_weather">Weather</string>
     <string name="choice_weather_on">Shown</string>
     <string name="choice_weather_off">Hidden</string>
+    <string name="choice_weather_unit">Temperature</string>
+    <string name="choice_weather_unit_auto">System</string>
+    <string name="choice_weather_unit_c">Celsius (°C)</string>
+    <string name="choice_weather_unit_f">Fahrenheit (°F)</string>
     <string name="weather_location">Weather location</string>
     <string name="weather_not_set">Not set</string>
     <string name="weather_location_hint">Search by city name (Open-Meteo). Coordinates stay on the TV, rounded to ~1 km.</string>
