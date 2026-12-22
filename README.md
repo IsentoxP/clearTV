@@ -23,7 +23,7 @@ No ads, no account, no tracking, no root. About 0.3 MB, and everything can be un
 
 <br>
 
-<img src="docs/images/demo.webp" alt="Moving along the dock, opening a folder, the Now playing card and the quick settings" width="1000">
+<img src="docs/images/film.webp" alt="Animation: a TV in a dark living room shows a home screen full of ads. One press of Home and the ads shatter like glass. Behind them is clearTV: glass dock, folders, quick settings and changing pictures. In the end the pieces fly back together, because everything can be undone." width="100%">
 
 </div>
 
