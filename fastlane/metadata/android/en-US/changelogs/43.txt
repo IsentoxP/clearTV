@@ -1,0 +1,1 @@
+* New, optional: control mpv or mpv.net on a Windows PC behind HDMI with the TV remote (pause, seek, next and previous file). Off until you run pc/setup.bat, see pc/README.md

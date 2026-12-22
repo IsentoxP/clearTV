@@ -52,6 +52,7 @@ Dock, clock and focus lens bend the picture behind them, and the app tiles are c
 | **Now playing** | Optional: a small glass card while music or a video plays in the background |
 | **Quick settings** | Network, Bluetooth, volume, evening mode and screensaver behind the gear |
 | **Inputs** | HDMI and Live TV right on the home screen |
+| **Remote for your PC** | Optional: pause, seek and skip in mpv or mpv.net on a Windows PC behind HDMI with the TV remote. See [pc/README.md](pc/README.md) |
 | **HOME button** | Opens clearTV instead of Amazon's home. The guard behind it is a separate process of about 10 MB that never reads screen content |
 
 The optional **full setup** also quiets the system underneath:
@@ -96,6 +97,7 @@ Download or clone this repository and double-click **`install.bat`** (or run `.\
 
 - **Launcher Only** — installs the Liquid Glass home screen and binds HOME directly from PowerShell (no Git Bash required)
 - **Full Setup** — launches the interactive debloat + on-device DNS filter setup via Git Bash
+- **PC Remote** — optional: control mpv or mpv.net on this PC with the TV remote ([pc/README.md](pc/README.md))
 - **Undo / Verify / Keep ADB across reboots**
 
 ### 3. Setup from Command Line (Git Bash, WSL, macOS, or Linux)
@@ -241,6 +243,7 @@ Every commit is also built automatically in [GitHub Actions](.github/workflows/b
 | `launcher/` | The home screen app (pure Java, Android Views, zero libraries) — see [launcher/README.md](launcher/README.md) |
 | `glass-tools/` | SDK-free APK build scripts |
 | `scripts/` | Debloat, on-device DNS filter, privacy lockdown, `verify.sh`, `restore.sh`, backup & restore |
+| `pc/` | Optional: TV remote for mpv and mpv.net on a Windows PC, see [pc/README.md](pc/README.md) |
 | `data/` | Package and blocklists; `never-disable.txt` protects essential TV functionality |
 | `docs/` | Architecture, [FAQ](docs/FAQ.md), [Troubleshooting](docs/TROUBLESHOOTING.md), and screenshots |
 

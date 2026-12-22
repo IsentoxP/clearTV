@@ -153,6 +153,11 @@ case the launcher shows the input itself with Android's public `TvView`: it asks
 the TV's input service for a session and gives it the screen. Options › Open inputs
 with chooses between the two; **Automatic** is the default.
 
+Android does not pass the remote's keys on to a computer behind the input. If you set up the
+[PC remote](../pc/README.md), the launcher's own input screen sends them over the home network to a small
+helper that runs with mpv. The computer connects to the TV, both prove they know the same key, and every
+key press is signed with it.
+
 ## Not used, and why
 
 | Not used | Why |

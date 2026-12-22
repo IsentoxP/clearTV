@@ -51,6 +51,8 @@ public final class Input extends Activity {
     private View nameBox, statusBox;
     private String id;
     private boolean started;
+    /** Options › Remote controls the PC; null when off. */
+    private PcRemote pc;
     private final Runnable hideName = () -> nameBox.animate().alpha(0f).setDuration(250)
             .withEndAction(() -> nameBox.setVisibility(View.GONE)).start();
     private final Runnable noSignal = () -> status(getString(R.string.input_no_signal));
@@ -238,8 +240,20 @@ public final class Input extends Activity {
             return;
         }
         view.requestFocus();
+        Config cfg = Config.get(this);
+        if ("on".equals(cfg.get(Config.PC_REMOTE))) pc = PcRemote.open(cfg.pcKey());
         // Most input services report why there is no picture; this covers one that stays silent.
         ui.postDelayed(noSignal, SIGNAL_MS);
+    }
+
+    @Override
+    protected void onPause() {
+        // The next input's screen may start before this one's onStop, and needs the port.
+        if (isFinishing() && pc != null) {
+            pc.close();
+            pc = null;
+        }
+        super.onPause();
     }
 
     /** Releases the input so the TV stops routing it the moment this screen leaves. */
@@ -247,6 +261,8 @@ public final class Input extends Activity {
     @SuppressWarnings("deprecation")
     protected void onStop() {
         started = false;
+        if (pc != null) pc.close();
+        pc = null;
         ui.removeCallbacksAndMessages(null);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (view != null) {
@@ -264,7 +280,7 @@ public final class Input extends Activity {
 
     private boolean backDown;
 
-    /** BACK leaves; Menu or Info shows the input's name again. Other keys go to the input. */
+    /** BACK leaves; Menu or Info shows the input's name again. Other keys go to the PC or the input. */
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         switch (e.getKeyCode()) {
@@ -282,7 +298,7 @@ public final class Input extends Activity {
                 if (e.getAction() == KeyEvent.ACTION_DOWN) showName();
                 return true;
             default:
-                return super.dispatchKeyEvent(e);
+                return pc != null && pc.key(e) || super.dispatchKeyEvent(e);
         }
     }
 

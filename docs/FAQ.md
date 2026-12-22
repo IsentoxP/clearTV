@@ -31,7 +31,8 @@ No. On your computer the scripts download the personalDNSfilter app from F-Droid
 and the HaGeZi tracker list; SmartTube too, if you ask for it. clearTV home comes
 with this repository (`launcher/prebuilt/`). Nothing is uploaded. The launcher
 only goes online for the weather, once you set a place, and to ask GitHub for the
-newest version when you press Options › Check for updates.
+newest version when you press Options › Check for updates. The optional
+[PC remote](../pc/README.md) stays inside your home network.
 
 ## Your apps
 
@@ -116,7 +117,7 @@ the rest of the cleanup: the packages, the settings and the home screen.
 A home screen needs no advertising ID and no permission to install apps. clearTV home
 is open source and declares seven permissions: run at startup (to restart the DNS
 filter after Android kills it), internet (the weather once a place is set, and update
-checks you start), network state, Wi-Fi state and Bluetooth (the quick settings show what is
+checks you start, and the PC remote if you set it up), network state, Wi-Fi state and Bluetooth (the quick settings show what is
 connected), usage access (granted by `install.sh`; the HOME guard asks which screen came up last,
 so Amazon's home cannot slip through) and `WRITE_SECURE_SETTINGS` (only granted by hand over adb,
 to keep ADB on after a reboot and the HOME button after an update). Check it yourself: `aapt2 dump permissions cleartv-home.apk`; nothing else.

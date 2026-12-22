@@ -6,7 +6,7 @@
 #>
 param(
     [string]$Ip = "",
-    [ValidateSet("", "launcher", "full", "undo", "adb-keep", "verify")]
+    [ValidateSet("", "launcher", "full", "undo", "adb-keep", "verify", "pc-remote")]
     [string]$Mode = ""
 )
 
@@ -407,6 +407,14 @@ function Run-Verify {
     Invoke-GitBash "./scripts/verify.sh"
 }
 
+# Has its own script, which can also take it back (pc\setup.bat -Undo).
+function Run-PcRemote {
+    Write-Title "TV Remote for mpv on this PC"
+    $setup = Join-Path $Root "pc\setup.ps1"
+    if ($script:Serial -match '^(.+):5555$') { & $setup -Tv $Matches[1] } else { & $setup }
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+
 Write-Host ""
 Write-Host "  clearTV Setup for Windows" -ForegroundColor Cyan
 Write-Host "  Ad-free Liquid Glass Fire TV launcher, debloat & on-device DNS filter" -ForegroundColor DarkGray
@@ -423,15 +431,17 @@ if ($Mode -eq "") {
     Write-Host "    [3] Undo Launcher Only (hand HOME back to the TV's own launcher)"
     Write-Host "    [4] Keep ADB enabled after reboots (optional WRITE_SECURE_SETTINGS grant)"
     Write-Host "    [5] Run verify.sh (check current TV status)"
+    Write-Host "    [6] Control mpv / mpv.net on this PC with the TV remote (optional, needs clearTV on the TV)"
     Write-Host "    [Q] Quit"
     Write-Host ""
-    $pick = (Read-Host "  Choose an option [1-5, Q]").Trim()
+    $pick = (Read-Host "  Choose an option [1-6, Q]").Trim()
     switch ($pick) {
         "1" { $Mode = "launcher" }
         "2" { $Mode = "full" }
         "3" { $Mode = "undo" }
         "4" { $Mode = "adb-keep" }
         "5" { $Mode = "verify" }
+        "6" { $Mode = "pc-remote" }
         default { Write-Info "Bye."; exit 0 }
     }
 }
@@ -442,6 +452,7 @@ switch ($Mode) {
     "undo"     { Undo-LauncherOnly }
     "adb-keep" { Grant-AdbKeep }
     "verify"   { Run-Verify }
+    "pc-remote" { Run-PcRemote }
 }
 
 Write-Host ""

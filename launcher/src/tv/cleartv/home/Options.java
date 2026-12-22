@@ -143,7 +143,7 @@ public final class Options extends Activity {
             });
         });
         list.addView(action(getString(R.string.apps_on_home), () -> pick(Catalog.APPS)));
-        add(list, R.string.row_inputs, Config.INPUTS, Config.SWITCH);
+        add(list, R.string.row_inputs, Config.INPUTS, Config.SWITCH, Config.PC_REMOTE);
         if (startup != null) list.addView(choice(startup));
         if (startup != null && idle != null) list.addView(choice(idle));
         list.addView(action(getString(R.string.inputs_on_home), () -> pick(Catalog.INPUTS)));
@@ -383,6 +383,7 @@ public final class Options extends Activity {
                     && !(c == Config.DIM && "scene".equals(back))
                     && !"adaptive-tint".equals(back)
                     && !(c == Config.DIM && "video".equals(back))
+                    || c == Config.PC_REMOTE && cfg.pcKey() == null
                     || c == Config.SWITCH && "off".equals(cfg.get(Config.INPUTS))
                     || Config.IDLE_INPUT.equals(c.key) && ("home".equals(cfg.get(Config.WAKE_INPUT, "home")) || "off".equals(cfg.get(Config.INPUTS)))
                     || c == Config.ALL_APPS && "on".equals(cfg.get(Config.LOCK));

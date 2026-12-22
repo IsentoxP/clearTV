@@ -133,6 +133,14 @@ final class Config {
     static final Choice SWITCH = new Choice("switch", "Open inputs with", "auto",
             new String[] {"auto", "tv", "home"},
             new String[] {"Automatic", "The TV's app", "clearTV home"});
+    /** While an input shows, the remote's keys go to the player on the computer behind it. */
+    static final Choice PC_REMOTE = new Choice("pc_remote", "Remote controls the PC", "off",
+            new String[] {"off", "on"}, new String[] {"Off", "On"});
+    /**
+     * The key {@link PcRemote} and pc/cleartv-remote.ps1 share, 64 hex digits. A settings file can
+     * bring it (empty removes it), but it is kept in {@link #keyFile()}, never with the settings.
+     */
+    static final String PC_KEY = "pc_key";
     static final Choice BACKGROUND = new Choice("background", "Background", "scene",
             new String[] {"scene", "black", "image", "adaptive", "adaptive-tint", "video"},
             new String[] {"Built-in picture", "Black (OLED)", "Image file", "Adaptive solid", "Adaptive wallpaper tint", "Video file"});
@@ -332,6 +340,7 @@ final class Config {
     private final Map<String, String> values = new LinkedHashMap<>();
     private long signature = Long.MIN_VALUE;
     private int version;
+    private String pcKey;
     private volatile long visits;
 
     private static File firstMedia(Context c) {
@@ -352,6 +361,8 @@ final class Config {
     private Config(Context c) {
         app = c;
         initStorage();
+        Map<String, String> kept = keyFile().isFile() ? parse(keyFile()) : null;
+        if (kept != null) pcKey = kept.get(PC_KEY);
         refresh();
     }
 
@@ -418,6 +429,16 @@ final class Config {
         signature = sig;
         values.clear();
         if (loaded != null) values.putAll(loaded);
+        // Written into the settings by hand: moved out, and only then taken off the file.
+        String key = values.remove(PC_KEY);
+        if (key != null) {
+            if (!takeKey(key)) {
+                signature = Long.MIN_VALUE;
+                version++;
+                return;
+            }
+            save();
+        }
         mergeShared();
         version++;
     }
@@ -455,34 +476,71 @@ final class Config {
             signature = Long.MIN_VALUE;
             return;
         }
-        if (incoming.isEmpty()) return;
+        String key = incoming.remove(PC_KEY);
+        if (key != null && !takeKey(key)) {
+            signature = Long.MIN_VALUE;
+            return;
+        }
+        if (!incoming.isEmpty() && !apply(incoming)) {
+            signature = Long.MIN_VALUE;
+            return;
+        }
+        if (key != null) {
+            // Other apps can read this folder: a file with the key does not stay.
+            if (!sharedFile.delete()) Log.w("cleartv", "could not delete " + sharedFile);
+            if (signature != Long.MIN_VALUE) signature = signature();
+        }
+    }
+
+    /** False when it could not be saved and has to be tried again. */
+    private boolean apply(Map<String, String> incoming) {
         if (appliedFile.isFile()) {
             Map<String, String> applied = parse(appliedFile);
-            if (applied == null) {
-                signature = Long.MIN_VALUE;
-                return;
-            }
-            if (incoming.equals(applied)) return;
+            if (applied == null) return false;
+            if (incoming.equals(applied)) return true;
         }
         Map<String, String> merged = new LinkedHashMap<>(values);
         merged.putAll(incoming);
         // The marker goes first and is taken back if the settings cannot be saved, so an import
         // is applied exactly once: a saved import without its marker would be applied again on
         // the next refresh, over whatever was changed in Options since.
-        if (!writeSettings(appliedFile, incoming)) {
-            signature = Long.MIN_VALUE;
-            return;
-        }
+        if (!writeSettings(appliedFile, incoming)) return false;
         if (!writeSettings(file, merged)) {
             if (!appliedFile.delete()) Log.w("cleartv", "could not withdraw " + appliedFile);
-            signature = Long.MIN_VALUE;
-            return;
+            return false;
         }
         values.putAll(incoming);
         signature = signature();
         // wallpaper.sh changes the background just as Options does.
         if ((incoming.containsKey(BACKGROUND.key) || incoming.containsKey(SCENE.key))
                 && !incoming.containsKey(ACCENT.key)) followBackground();
+        return true;
+    }
+
+    /** In the app's own storage: on Fire OS 7 other apps can read the folder of the settings. */
+    private File keyFile() {
+        return new File(app.getFilesDir(), "pc.key");
+    }
+
+    /** Null when no computer was set up. */
+    synchronized String pcKey() {
+        return pcKey;
+    }
+
+    /** False when it could not be saved. A key that is none is dropped, the one before stays. */
+    private boolean takeKey(String key) {
+        if (key.isEmpty()) {
+            if (keyFile().exists() && !keyFile().delete()) return false;
+            pcKey = null;
+            return true;
+        }
+        if (!key.matches("[0-9a-fA-F]{64}")) {
+            Log.w("cleartv", PC_KEY + " is not 64 hex digits");
+            return true;
+        }
+        if (!key.equals(pcKey) && !writeSettings(keyFile(), Collections.singletonMap(PC_KEY, key))) return false;
+        pcKey = key;
+        return true;
     }
 
     /** Parses a key=value file, stripping any UTF-8 BOM. Returns null on I/O error. */

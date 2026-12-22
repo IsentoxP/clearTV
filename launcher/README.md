@@ -6,12 +6,14 @@ a large glass clock, and the weather — nothing else.
 - **Around 0.3 MB.** Pure Java with standard Android Views and zero third-party libraries.
   The frosted glass and refraction are computed on the CPU (`Glass.java`) because Android 11
   does not expose GPU `RenderEffect` to apps.
-- **Network access only for weather and update checks you start.** Weather needs a location first
+- **Network access only for weather, update checks you start and, if you set it up, the PC remote.** Weather needs a location first
   (**Options › Weather location** or `./scripts/weather.sh <lat> <lon>`), rounded to ~1 km,
   and is fetched from Open-Meteo while the home screen is in the foreground.
   **Options › Check for updates** sends one request to the GitHub API per press.
+  **Remote controls the PC** is off until you set it up; then clearTV listens on port 47815 in your home network, only while an
+  HDMI input is on screen (see [pc/README.md](../pc/README.md)).
 - **Seven permissions:** `RECEIVE_BOOT_COMPLETED` (restarts personalDNSfilter if Android kills it),
-  `INTERNET` (weather, update check), `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` and `BLUETOOTH` (quick settings show
+  `INTERNET` (weather, update check, PC remote), `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` and `BLUETOOTH` (quick settings show
   the connection and the connected devices; clearTV switches neither off), `PACKAGE_USAGE_STATS` (granted by `install.sh`; the HOME guard
   asks which screen came up last when clearTV leaves the front, nothing is stored), and optional `WRITE_SECURE_SETTINGS` (granted
   manually via `adb` only, re-enables ADB after reboot and rebinds the HOME guard after an update).
@@ -80,7 +82,7 @@ attention. Once a week, the launcher exports `home-export.conf` as a local backu
 | | Colors, Image dim, Wallpaper rotation | **Calm**/Vivid; dim control for image/scene/video modes; rotation and “Next wallpaper” for custom photos |
 | Apps | Show folders as | **Tile**, Own row (each folder is a dock of its own below the apps) |
 | | App order, All apps section, Icon pack, Library banner, Art mode | |
-| Inputs | Inputs row, Open inputs with, Show on startup, Switch to startup input after | |
+| Inputs | Inputs row, Open inputs with, Show on startup, Switch to startup input after, Remote controls the PC (**Off**; needs [pc/setup.bat](../pc/README.md) once) | |
 | More | Language (**System**/English/Deutsch), Child lock, Reset order/names/hidden tiles, Export settings for adb pull, Check for updates, Open Amazon’s (or the TV’s own) home screen | |
 
 All pictures are painted on the TV (`Skies`, `Motifs`, `Forms`, `Scenes`), once per picture, and cached on disk. They are dark, with a few long bright edges, because that is where the refraction shows.
@@ -174,6 +176,7 @@ Logs: `adb logcat -s cleartv`.
 | `NowPlaying.java`, `MediaAccess.java` | Now playing card; the empty service that carries its notification access |
 | `Saver.java`, `Meter.java` | Built-in screensaver, memory meter |
 | `Input.java` | Built-in HDMI input viewer (`TvView`) |
+| `PcRemote.java` | Passes the remote's keys to mpv on the PC behind the input |
 | `IconPack.java`, `IconPicker.java`, `IconMatch.java` | ADW/Nova icon pack loader and picker |
 | `Hero.java`, `Library.java` | Library banner |
 | `ArtView.java`, `ArtScreen.java`, `ArtDream.java` | Art Mode activity and Android DreamService screensaver |

@@ -173,6 +173,9 @@
     <string name="choice_switch_auto">Automatic</string>
     <string name="choice_switch_tv">The TV\'s app</string>
     <string name="choice_switch_home">clearTV home</string>
+    <string name="choice_pc_remote">Remote controls the PC</string>
+    <string name="choice_pc_remote_off">Off</string>
+    <string name="choice_pc_remote_on">On</string>
     <string name="choice_wake_input">Show on startup</string>
     <string name="choice_wake_input_home">Home screen</string>
     <string name="choice_idle_input">Switch to startup input after</string>
