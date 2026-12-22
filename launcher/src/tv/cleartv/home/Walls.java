@@ -65,7 +65,7 @@ final class Walls {
         return key == null ? null : key + ":" + dim;
     }
 
-    private static final int CACHE_VER = 2;
+    private static final int CACHE_VER = 3;
     private static final String WALL_KEY = "wall_cache.key";
     private static final String WALL_IMG = "wall_cache.jpg";
     private static final String GLASS_BIN = "glass_cache.bin";
@@ -267,6 +267,109 @@ final class Walls {
                 tmp.delete();
             }
         }
+    }
+
+    private static final String COVER = "cover_";
+    private static final int COVER_W = 960, COVER_H = 540;
+
+    /**
+     * Keeps a small copy of the picture, shade included, for {@link Guard}'s cover: it stands in
+     * while this process starts. The name holds the key, so it is written once per picture.
+     * Half the screen's size: 2 MB in Guard's small process, where the whole would take 8.
+     */
+    void keepCover(Context c, Bitmap b) {
+        File dir = c.getCacheDir();
+        if (dir == null || b == null || preview) return;
+        File f = new File(dir, COVER + Integer.toHexString((CACHE_VER + ":" + appStamp(c) + ":" + glassKey()).hashCode()));
+        if (f.isFile()) return;
+        File tmp = new File(dir, "cover.tmp");
+        try {
+            // Halved by averaging first: one longer step skips pixels, and thin edges turn jagged.
+            Bitmap from = b;
+            while (from.getWidth() >= COVER_W * 2 && from.getHeight() >= COVER_H * 2) {
+                Bitmap half = Bitmap.createScaledBitmap(from, from.getWidth() / 2, from.getHeight() / 2, true);
+                if (from != b) from.recycle();
+                from = half;
+            }
+            Bitmap small = Bitmap.createBitmap(COVER_W, COVER_H, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(small);
+            float s = Math.max(COVER_W / (float) from.getWidth(), COVER_H / (float) from.getHeight());
+            canvas.translate((COVER_W - from.getWidth() * s) / 2, (COVER_H - from.getHeight() * s) / 2);
+            canvas.scale(s, s);
+            canvas.drawBitmap(from, 0, 0, new Paint(Paint.FILTER_BITMAP_FLAG));
+            if (from != b) from.recycle();
+            canvas.drawColor(android.graphics.Color.argb(dim * 255 / 100, 0, 0, 0));
+            try (FileOutputStream out = new FileOutputStream(tmp)) {
+                if (!small.compress(Bitmap.CompressFormat.PNG, 100, out)) return;
+            }
+            dropCover(c);
+            tmp.renameTo(f);
+        } catch (IOException | RuntimeException | OutOfMemoryError ignored) {
+            // the cover stays plain
+        } finally {
+            tmp.delete();
+        }
+    }
+
+    /** No picture behind the home screen: the cover is plain again. */
+    static void dropCover(Context c) {
+        File[] old = covers(c);
+        if (old != null) for (File f : old) f.delete();
+    }
+
+    private static File[] covers(Context c) {
+        File dir = c.getCacheDir();
+        return dir == null ? null : dir.listFiles((d, name) -> name.startsWith(COVER));
+    }
+
+    /** The picture for the cover, or null. */
+    static File cover(Context c) {
+        File[] f = covers(c);
+        return f == null || f.length == 0 ? null : f[0];
+    }
+
+    // ---- the evening veil, on the home screen and on Guard's cover ----
+
+    /** Steps of the evening veil: it fades in and out over an hour in this many changes. */
+    private static final int NIGHT_STEPS = 6;
+    private static final String VEIL = "evening-veil";
+    /** What {@link #keepVeil} last wrote; null before the first time. */
+    private static Boolean veilKept;
+
+    /**
+     * The evening veil's step for a minute of the day: 0 by day, rising from 21:30 to 22:30,
+     * full through the night, falling from 05:30 to 06:30. Pure, so it can be checked by hand.
+     */
+    static int nightStep(int minute) {
+        float s;
+        if (minute >= 1350 || minute < 330) s = 1;
+        else if (minute >= 1290) s = (minute - 1290) / 60f;
+        else if (minute < 390) s = 1 - (minute - 330) / 60f;
+        else s = 0;
+        return Math.round(s * NIGHT_STEPS);
+    }
+
+    /** The veil's colour, 0 for none. Over a black screen its warm brown would light every pixel. */
+    static int veil(int minute, boolean black) {
+        int step = nightStep(minute);
+        return step == 0 ? 0 : Math.round(255 * 0.24f * step / NIGHT_STEPS) << 24 | (black ? 0 : 0x2A1604);
+    }
+
+    /** Leaves word for Guard, which has no settings of its own, whether the evening mode is on. */
+    static void keepVeil(Context c, boolean on) {
+        if (veilKept != null && veilKept == on) return;
+        File f = new File(c.getNoBackupFilesDir(), VEIL);
+        try {
+            if (on) f.createNewFile();
+            else f.delete();
+            veilKept = on;
+        } catch (IOException ignored) {
+            // tried again within a minute
+        }
+    }
+
+    static boolean veiled(Context c) {
+        return new File(c.getNoBackupFilesDir(), VEIL).exists();
     }
 
     /** Less saturated and a little darker, the way a picture looks through tinted glass. */

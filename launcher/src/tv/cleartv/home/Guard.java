@@ -12,7 +12,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.PixelFormat;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -30,6 +34,7 @@ import java.io.FileDescriptor;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.text.SimpleDateFormat;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import java.util.Locale;
@@ -45,7 +50,9 @@ import java.util.Map;
  * {@code min_futurity=0}, which install.sh sets: in the global {@code alarm_manager_constants}
  * up to Android 11, in DeviceConfig {@code alarm_manager} from Android 12.
  *
- * Amazon's home is covered with a plain overlay until ours has drawn, so it never shows.
+ * Amazon's home is covered with an overlay until ours has drawn, so it never shows. The overlay
+ * carries a small copy of our background: when Android has ended our process to free memory,
+ * starting it again takes seconds, and those should not be black.
  *
  * Android 11 refuses an activity start from an app with no visible window, even one sent
  * through system_server by an alarm ("Background activity start ... callingUidHasAnyVisibleWindow:
@@ -75,7 +82,8 @@ import java.util.Map;
  * Fire TV, {@link Stock} finds the one that came with it.
  */
 public final class Guard extends AccessibilityService {
-    private static final long COVER_MAX_MS = 1500;
+    /** Long enough for a start from nothing on a TV short of memory (up to 3.7 s measured). */
+    private static final long COVER_MAX_MS = 4000;
     private static final long LAUNCH_FALLBACK_MS = 150;
     private static final long SHOWN_DELAY_MS = Build.VERSION.SDK_INT >= 34 ? 300 : 0;
     /** Ours normally resumes before the screen-on broadcast; this only waits for a late resume. */
@@ -112,6 +120,9 @@ public final class Guard extends AccessibilityService {
     private final String[] trace = new String[TRACE_SIZE];
     private int traceNext;
     private View cover;
+    /** The picture on the cover and the file it came from; null for a plain cover. */
+    private BitmapDrawable coverPicture;
+    private String coverFile;
     private ViewTreeObserver.OnPreDrawListener pendingDraw;
     /** Uptime when the cover surface is visible to WindowManager; 0 until it draws. */
     private long coverReadyAt;
@@ -220,6 +231,7 @@ public final class Guard extends AccessibilityService {
         if (g != null) {
             g.handler.post(() -> {
                 if (running == g && !homeInFront) g.remember(false);
+                if (running == g) g.loadCover();
                 if (running != g || paused || homeInFront) return;
                 g.handler.removeCallbacks(g.unseenHome);
                 for (long ms : UNSEEN_HOME_MS) g.handler.postDelayed(g.unseenHome, ms);
@@ -312,6 +324,7 @@ public final class Guard extends AccessibilityService {
         }
         registerReceiver(screenOn, new IntentFilter(Intent.ACTION_SCREEN_ON));
         Filter.watch(this);
+        loadCover();
         if (updatedInFront()) {
             log("updated while in front");
             launchWhenCovered();
@@ -510,10 +523,37 @@ public final class Guard extends AccessibilityService {
     /** The overlay window exists from service start; a GONE root keeps its surface hidden. */
     private void cover() {
         if (cover == null) return;
-        cover.setBackgroundColor(coverBg);
+        if (coverPicture != null) cover.setBackground(coverPicture);
+        else cover.setBackgroundColor(coverBg);
+        // The home screen wears its evening veil over everything; without it the colours would jump.
+        int veil = 0;
+        if (Walls.veiled(this)) {
+            Calendar now = Calendar.getInstance();
+            veil = Walls.veil(now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE),
+                    coverPicture == null && coverBg == 0xFF000000);
+        }
+        cover.setForeground(veil == 0 ? null : new ColorDrawable(veil));
         cover.setVisibility(View.VISIBLE);
         handler.removeCallbacks(uncover);
         handler.postDelayed(uncover, COVER_MAX_MS);
+    }
+
+    /** Reads the picture when it changed. While an app opens, so the way back need not wait. */
+    private void loadCover() {
+        File f = Walls.cover(this);
+        String name = f == null ? null : f.getName();
+        if (name == null ? coverFile == null : name.equals(coverFile)) return;
+        // Let go of the old one first: two at once would double what this process holds.
+        coverPicture = null;
+        if (cover != null && cover.getVisibility() != View.VISIBLE) cover.setBackground(null);
+        Bitmap b = null;
+        try {
+            if (f != null) b = BitmapFactory.decodeFile(f.getPath());
+        } catch (OutOfMemoryError ignored) {
+            // plain, then
+        }
+        coverFile = b == null ? null : name;
+        coverPicture = b == null ? null : new BitmapDrawable(getResources(), b);
     }
 
     private void uncover() {

@@ -73,6 +73,17 @@ final class Skies {
         return sum / all - 0.5f;
     }
 
+    /** Per column, how much shorter the way to the line {@code y} is than straight down to it. */
+    private static float[] flat(float[] y, int h) {
+        float[] f = new float[y.length];
+        for (int x = 0; x < f.length; x++) {
+            int a = Math.max(0, x - 1), b = Math.min(f.length - 1, x + 1);
+            float k = (y[b] - y[a]) * h / Math.max(1, b - a);
+            f[x] = h / (float) Math.sqrt(1 + k * k);
+        }
+        return f;
+    }
+
     /** Adds stars above {@code floor[x]}: a few bright ones with a small halo, many faint ones. */
     private static void stars(int[] out, int w, int h, int count, int salt, float depth, float strength) {
         float k = h / 1080f;
@@ -159,6 +170,7 @@ final class Skies {
             far[x] = 0.745f - 0.13f * ridge(u * 2.3f + 3.1f, 71, 6, 0.46f);
             near[x] = 0.885f - 0.15f * ridge(u * 1.7f + 8.4f, 83, 6, 0.44f);
         }
+        float[] farFlat = flat(far, h), nearFlat = flat(near, h);
         int seed = 0x3F1D77A5;
         for (int y = 0; y < h; y++) {
             float v = y * s, ty = (y % STEP) / (float) STEP;
@@ -170,14 +182,14 @@ final class Skies {
                 float cr = a * grid[i] + b * grid[i + 3] + c * grid[j] + d * grid[j + 3];
                 float cg = a * grid[i + 1] + b * grid[i + 4] + c * grid[j + 1] + d * grid[j + 4];
                 float cb = a * grid[i + 2] + b * grid[i + 5] + c * grid[j + 2] + d * grid[j + 5];
-                float m = Math.max(0, Math.min(1, (v - far[x]) * h + 0.5f));
+                float m = Motifs.cover((v - far[x]) * farFlat[x]);
                 if (m > 0) {
                     float haze = Pixels.exp(-Math.max(0, v - far[x]) * 9f);
                     cr += (0.012f + 0.016f * haze - cr) * m;
                     cg += (0.030f + 0.075f * haze - cg) * m;
                     cb += (0.045f + 0.070f * haze - cb) * m;
                 }
-                m = Math.max(0, Math.min(1, (v - near[x]) * h + 0.5f));
+                m = Motifs.cover((v - near[x]) * nearFlat[x]);
                 if (m > 0) {
                     float haze = Pixels.exp(-Math.max(0, v - near[x]) * 14f);
                     cr += (0.006f + 0.006f * haze - cr) * m;
@@ -208,6 +220,8 @@ final class Skies {
                         - 0.035f * (float) Math.sin(1.4f * u + 1.9f * i);
             }
         }
+        float[][] flat = new float[RANGES][];
+        for (int i = 0; i < RANGES; i++) flat[i] = flat(line[i], h);
         int[] out = blank(w, h);
         int seed = 0x51F2A9C3;
         for (int y = 0; y < h; y++) {
@@ -220,9 +234,8 @@ final class Skies {
                 float g = 0.150f + 0.14f * t + 0.17f * warm + 0.17f * sun;
                 float b = 0.270f + 0.16f * t + 0.08f * warm + 0.04f * sun;
                 for (int i = 0; i < RANGES; i++) {
-                    float d = v - line[i][x], m = d * h + 0.5f;
+                    float d = v - line[i][x], m = Motifs.cover(d * flat[i][x]);
                     if (m <= 0) continue;
-                    if (m > 1) m = 1;
                     float k = i / (float) (RANGES - 1), q = 1 - k;
                     // each range is darker and bluer than the one behind; mist lies at its foot
                     float mist = 1 - Pixels.exp(-Math.max(0, d) * (5.2f - 2.2f * k));
@@ -263,7 +276,7 @@ final class Skies {
                 float near = Pixels.exp(-du * du / 0.16f), wide = Pixels.exp(-du * du / 0.95f);
                 int c = out[y * w + x];
                 float r = (c >> 16 & 255) / 255f, g = (c >> 8 & 255) / 255f, b = (c & 255) / 255f;
-                float edge = Math.max(0, Math.min(1, 0.5f - dist * h));
+                float edge = Motifs.cover(-dist * h);
                 float up = Math.max(0, dist), down = Math.max(0, -dist);
                 float air = Pixels.exp(-up * 9f) * (0.10f + 0.90f * wide);
                 float thin = Pixels.exp(-up * 62f) * (0.12f + 0.88f * wide);
@@ -276,9 +289,11 @@ final class Skies {
                 float gr = 0.006f + 0.20f * in + 0.55f * Pixels.exp(-down * 60f) * near + 0.045f * deep;
                 float gg = 0.010f + 0.34f * in + 0.30f * Pixels.exp(-down * 60f) * near + 0.115f * deep;
                 float gb = 0.022f + 0.55f * in + 0.10f * Pixels.exp(-down * 60f) * near + 0.270f * deep;
-                r += (ar - r * air) * (1 - edge);
-                g += (ag - g * air) * (1 - edge);
-                b += (ab - b * air) * (1 - edge);
+                // Cut off at white before the edge blends in, and blended once: anything else
+                // leaves steps or a dark seam along the brightest line of the picture.
+                r = Math.min(1, r + ar - r * air);
+                g = Math.min(1, g + ag - g * air);
+                b = Math.min(1, b + ab - b * air);
                 r += (gr - r) * edge;
                 g += (gg - g) * edge;
                 b += (gb - b) * edge;

@@ -64,6 +64,10 @@ final class Forms {
             for (int x = 0; x < w; x++) {
                 float u = x * s, y0 = curve(SHEETS[i], u), k = (curve(SHEETS[i], u + 0.004f) - y0) / 0.004f;
                 float flat = 1 / (float) Math.sqrt(1 + k * k);
+                // Deep in the sheet the slope counts more broadly: its bends drew a vertical crease there.
+                float left = Math.max(0, u - 0.10f), right = Math.min(1.8f, u + 0.10f);
+                float broad = (curve(SHEETS[i], right) - curve(SHEETS[i], left)) / (right - left);
+                float deep = 1 / (float) Math.sqrt(1 + broad * broad);
                 float[] g = GLEAM[i];
                 float gleam = g[2] * bell(u, g[0], g[1]) + g[5] * bell(u, g[3], g[4]);
                 float reach = 5.2f - 2.0f * Math.min(1, gleam);
@@ -77,9 +81,10 @@ final class Forms {
                         c[n + 2] *= shade;
                         if (d < -s) continue;
                     }
-                    float m = Motifs.clamp(d * h + 0.5f), in = Math.max(0, d);
-                    float body = Pixels.exp(-in * reach) * (1 - 0.55f * Pixels.exp(-in * 40f));
-                    float hot = Pixels.exp(-(in - 0.17f) * (in - 0.17f) * 60f) * gleam * gleam;
+                    float m = Motifs.cover(d * h), in = Math.max(0, d);
+                    float far = in * (1 + (deep / flat - 1) * Motifs.smooth(in * 8f));
+                    float body = Pixels.exp(-far * reach) * (1 - 0.55f * Pixels.exp(-in * 40f));
+                    float hot = Pixels.exp(-(far - 0.17f) * (far - 0.17f) * 60f) * gleam * gleam;
                     float rim = Pixels.exp(-in * 260f) * (0.10f + 0.75f * gleam);
                     float r = 0.004f + 0.050f * body * (0.18f + gleam) + 0.30f * hot + 0.45f * rim;
                     float gr = 0.010f + 0.290f * body * (0.12f + gleam) + 0.30f * hot + 0.75f * rim;
@@ -99,13 +104,22 @@ final class Forms {
         float[] c = new float[w * h * 3];
         float s = 1f / h;
         final float cx = 1.02f, low = 0.60f, bend = 0.42f, slats = 24f;
+        float[] flat = new float[w]; // from the height above the curve to the distance from it
+        for (int x = 0; x < w; x++) {
+            float k = 2 * bend * (x * s - cx);
+            flat[x] = 1 / (float) Math.sqrt(1 + k * k);
+        }
         for (int y = 0, n = 0; y < h; y++) {
             float v = y * s;
             for (int x = 0; x < w; x++, n += 3) {
                 float u = x * s, e = low - bend * (u - cx) * (u - cx), d = v - e;
                 float sky = 0.35f + 0.65f * v + 0.20f * bell(u, 1.35f, 0.6f);
                 float r = 0.075f * sky, g = 0.105f * sky, b = 0.215f * sky;
-                float m = Motifs.clamp(d * h + 0.5f);
+                float glow = 0.10f * Pixels.exp(Math.min(0, d) * 16f);
+                r += 0.5f * glow;
+                g += 0.6f * glow;
+                b += glow;
+                float m = Motifs.cover(d * flat[x] * h);
                 if (m > 0) {
                     d = Math.max(d, 0.25f * s);
                     float root = (float) Math.sqrt(d / bend), at = (u + root - cx) * slats;
@@ -114,18 +128,18 @@ final class Forms {
                     // one slat: a bright edge, falling off into the shadow of the next
                     float edge = Math.min(p, 1 - p) / foot;
                     float line = Motifs.clamp(1.3f - edge * 0.55f) * fine;
-                    float slope = (1 - p) * (1 - p) * fine + 0.33f * (1 - fine);
+                    // the jump from one slat to the next, averaged over the pixel
+                    float ax = 1 + (u - cx) / root, ay = 0.5f / (bend * root);
+                    float wide = Math.min(0.9f, 1.4f * slats * s * (float) Math.sqrt(ax * ax + ay * ay));
+                    float slope = (1 - p) * (1 - p);
+                    if (p < wide / 2 || p > 1 - wide / 2) slope = (slats(p + wide / 2) - slats(p - wide / 2)) / wide;
+                    slope = slope * fine + 0.33f * (1 - fine);
                     float near = Pixels.exp(-d * 5.0f), side = 0.55f + 0.45f * bell(u + root * 0.5f, 1.15f, 0.55f);
                     float lit = (0.10f + 0.62f * slope) * (0.16f + 0.84f * near) * side;
                     float l = line * (0.10f + 0.45f * near) * side + 0.55f * Pixels.exp(-d * 200f) * side;
                     r += (0.010f + 0.30f * lit + 0.62f * l - r) * m;
                     g += (0.016f + 0.40f * lit + 0.72f * l - g) * m;
                     b += (0.045f + 0.86f * lit + 0.98f * l - b) * m;
-                } else {
-                    float glow = 0.10f * Pixels.exp(d * 16f);
-                    r += 0.5f * glow;
-                    g += 0.6f * glow;
-                    b += glow;
                 }
                 c[n] = r;
                 c[n + 1] = g;
@@ -133,6 +147,12 @@ final class Forms {
             }
         }
         return Motifs.develop(c, w, h);
+    }
+
+    /** The light on the slats from 0 up to {@code p}, -1 to 2: the integral of (1 - p)² on each. */
+    private static float slats(float p) {
+        float n = p < 0 ? -1 : p < 1 ? 0 : 1, q = 1 - (p - n);
+        return (n + 1 - q * q * q) / 3;
     }
 
     // ---- Twist: a ribbon of smoked glass, turned once ----
@@ -154,7 +174,7 @@ final class Forms {
                     float steep = a * (0.60f * end - (0.115f + 0.30f * a * a) / Math.max(0.03f, end)) / len;
                     float flat = 1 / (float) Math.sqrt(1 + steep * steep);
                     float mid = 0.045f * Scenes.sin(a * 3.1f), lo = mid - half, hi = mid + half;
-                    float m = Motifs.clamp((b - lo) * flat * h + 0.5f) * Motifs.clamp((hi - b) * flat * h + 0.5f);
+                    float m = Motifs.cover((b - lo) * flat * h) * Motifs.cover((hi - b) * flat * h);
                     if (m > 0) {
                         // The near edge crosses from one side to the other: that is the turn.
                         float edge = mid + half * Scenes.sin(Motifs.clamp(a * 0.72f + 0.5f) * 3.1416f - 1.5708f);
@@ -252,7 +272,7 @@ final class Forms {
                         if (d < -s) continue;
                     }
                     if (d > 0.20f) break;
-                    float m = Motifs.clamp(d * h + 0.5f), rim = Pixels.exp(-Math.max(0, d) * 330f);
+                    float m = Motifs.cover(d * h), rim = Pixels.exp(-Math.max(0, d) * 330f);
                     float l = 0.045f + 0.62f * lit * lit * lit + rim * (0.06f + 0.55f * lit);
                     c[n] += (l * 1.02f + 0.010f - c[n]) * m;
                     c[n + 1] += (l * 0.70f - c[n + 1]) * m;
@@ -295,7 +315,7 @@ final class Forms {
                 float q = (float) Math.sqrt(u * u + dy * dy), d = r - q;
                 int n = (y * w + x) * 3;
                 float shade = d < 0 ? 1 - 0.35f * Pixels.exp(d * 22f) : 1;
-                float m = Motifs.clamp(d * h + 0.5f), in = Math.max(0, d) / r;
+                float m = Motifs.cover(d * h), in = Math.max(0, d) / r;
                 float nx = u / r, ny = dy / r;
                 float cap = Motifs.smooth(Math.abs(ny) * 1.6f);
                 // film: the color runs through the spectrum towards the rim

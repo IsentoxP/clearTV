@@ -1,0 +1,2 @@
+* Coming back from an app shows your background instead of a black screen while clearTV loads
+* Smoother edges in the built-in backgrounds, most visible in Horizon, Rings and Fan

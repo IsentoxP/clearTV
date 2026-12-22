@@ -28,6 +28,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -146,6 +147,10 @@ public final class Home extends Activity {
     private Future<WallReady> preWall;
     private String preWallGlassKey;
     private AtomicBoolean preWallApplied, preGlassApplied;
+    /** The screen has been drawn once, and Guard's cover still waits for it or its picture. */
+    private boolean drawn, coverWaits;
+    /** From the first draw until that frame is on the panel, with Android's black start window gone. */
+    private static final long FIRST_FRAME_MS = 300;
 
     private static final class WallReady {
         final String key, glassKey;
@@ -334,6 +339,7 @@ public final class Home extends Activity {
                 : io.submit(() -> Recent.times(this));
         tv = (TvInputManager) getSystemService(Context.TV_INPUT_SERVICE);
         setContentView(build());
+        watchFirstDraw();
         if (!cfg.rotatesOnVisit()) preloadWall();
 
         IntentFilter f = new IntentFilter();
@@ -443,6 +449,7 @@ public final class Home extends Activity {
                     if (wallApplied.compareAndSet(false, true)) firstWall(wallBitmap);
                 });
                 s = walls.glass(this, b);
+                walls.keepCover(this, b);
                 return new WallReady(key, bent, b, s);
             } finally {
                 final Glass.Source glassSource = s;
@@ -460,7 +467,10 @@ public final class Home extends Activity {
     /** The first picture: fades in when the screen is up already. */
     private void firstWall(Bitmap b) {
         wall.setImageBitmap(b);
-        if (resumed) {
+        if (coverWaits) {
+            wall.setAlpha(1f);
+            wall.postOnAnimation(() -> ui.post(this::uncover));
+        } else if (resumed) {
             wall.setAlpha(0f);
             wall.animate().alpha(1f).setDuration(260).start();
         } else {
@@ -566,6 +576,8 @@ public final class Home extends Activity {
         fadeIn();
         if (!language.equals(cfg.get(Config.LANGUAGE))) ui.post(this::recreate);
         if (!wakeInput()) scheduleIdle();
+        // A cold start pauses and resumes at once; the cover may have been due in between.
+        uncover();
     }
 
     /** Options › Now playing card: after the first frame, it asks another process. */
@@ -733,7 +745,29 @@ public final class Home extends Activity {
 
     @Override
     public void onEnterAnimationComplete() {
+        coverWaits = true;
+        uncover();
+    }
+
+    /** Lets Guard's cover go once there is something behind it. */
+    private void uncover() {
+        if (!coverWaits || !resumed || !drawn || (wallKey != null && wall.getDrawable() == null)) return;
+        coverWaits = false;
         Guard.shown(this);
+    }
+
+    private void watchFirstDraw() {
+        root.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                root.getViewTreeObserver().removeOnPreDrawListener(this);
+                ui.postDelayed(() -> {
+                    drawn = true;
+                    uncover();
+                }, FIRST_FRAME_MS);
+                return true;
+            }
+        });
     }
 
     @Override
@@ -1929,38 +1963,21 @@ public final class Home extends Activity {
         if (!s.contentEquals(greet.getText())) greet.setText(s);
     }
 
-    /** Steps of the evening veil: it fades in and out over an hour in this many changes. */
-    static final int NIGHT_STEPS = 6;
-
-    /**
-     * The evening veil's step for a minute of the day: 0 by day, rising from 21:30 to 22:30,
-     * full through the night, falling from 05:30 to 06:30. Pure, so it can be checked by hand.
-     */
-    static int nightStep(int minute) {
-        float s;
-        if (minute >= 1350 || minute < 330) s = 1;
-        else if (minute >= 1290) s = (minute - 1290) / 60f;
-        else if (minute < 390) s = 1 - (minute - 330) / 60f;
-        else s = 0;
-        return Math.round(s * NIGHT_STEPS);
-    }
-
     /**
      * Options › Evening mode: a warm, dark veil over the whole screen, glass, logos and clock
      * alike. Drawn again only when its step changes, about every ten minutes around 22:00 and
      * 06:00; by day it is gone and costs nothing.
      */
     private void evening(Date now) {
-        int step = "on".equals(cfg.get(Config.EVENING)) ? nightStep(minuteOfDay(now)) : 0;
-        // Over a black screen the veil is black too: its warm brown would light every pixel.
+        boolean on = "on".equals(cfg.get(Config.EVENING));
+        Walls.keepVeil(this, on);
         boolean black = "black".equals(cfg.get(Config.BACKGROUND))
                 || saver.showing() && "black".equals(cfg.get(Config.SAVER_LOOK));
-        int color = Math.round(255 * 0.24f * step / NIGHT_STEPS) << 24 | (black ? 0 : 0x2A1604);
-        if (step == 0) color = 0;
+        int color = on ? Walls.veil(minuteOfDay(now), black) : 0;
         if (color == nightColor) return;
         nightColor = color;
         night.setBackgroundColor(color);
-        night.setVisibility(step == 0 ? View.GONE : View.VISIBLE);
+        night.setVisibility(color == 0 ? View.GONE : View.VISIBLE);
     }
 
     /**
@@ -2081,6 +2098,7 @@ public final class Home extends Activity {
         if (key == null) {
             wallKey = null;
             wall.setImageDrawable(null);
+            wallIo.execute(() -> Walls.dropCover(this));
             return;
         }
         // Options may have left the glass of another picture behind.
@@ -2109,6 +2127,7 @@ public final class Home extends Activity {
                         });
                     }
                     source = walls.glass(this, b);
+                    walls.keepCover(this, b);
                 } finally {
                     final Glass.Source glassSource = source;
                     final Bitmap b = loaded;

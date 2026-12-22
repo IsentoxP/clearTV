@@ -31,6 +31,25 @@ final class Motifs {
         return t * t * (3 - 2 * t);
     }
 
+    /**
+     * How much of a pixel lies inside an edge, {@code px} pixels away from it (inside > 0). A little
+     * wider than one pixel and without corners: a plain ramp still shows steps on flat curves.
+     */
+    static float cover(float px) {
+        return smooth(px / 1.8f + 0.5f);
+    }
+
+    /**
+     * {@code a} to {@code b} by {@code t} as they look on screen. Blending light that
+     * {@link #develop} rolls off afterwards lets the bright side win: the edge turns jagged.
+     */
+    private static float blend(float a, float b, float t) {
+        if (t <= 0) return a;
+        if (t >= 1) return b;
+        float v = roll(a) + (roll(b) - roll(a)) * t;
+        return v <= 0.6f ? v : 0.6f - 0.4f * (float) Math.log(Math.max(1e-4f, 1 - (v - 0.6f) / 0.4f));
+    }
+
     /** The sum of light (three channels per pixel) as a picture, bright parts rolled off softly. */
     static int[] develop(float[] c, int w, int h) {
         int[] out = new int[w * h];
@@ -74,7 +93,8 @@ final class Motifs {
                 float px = u * ca - v * sa, py = u * sa + v * ca;
                 float r = 0.008f, g = 0.009f, b = 0.014f;
                 float d = (float) Math.sqrt(u * u + v * v);
-                float in = clamp((ball - d) * h + 0.5f);
+                float in = cover((ball - d) * h), br = 0, bg = 0, bb = 0;
+                boolean behind = py < 0;
                 if (in > 0) {
                     // the ball: bands along the rings' plane, light from the upper left
                     float nx = u / ball, ny = v / ball, nz = (float) Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
@@ -82,15 +102,20 @@ final class Motifs {
                     float band = py / ball - 0.26f * nz;
                     float k = 0.80f + 0.20f * Skies.wave(band * 6f + 20f, 521) + 0.08f * Skies.wave(band * 19f + 40f, 522);
                     lit = lit * k;
-                    r += in * lit * 0.92f;
-                    g += in * lit * 0.74f;
-                    b += in * lit * 0.56f;
+                    br = r + lit * 0.92f;
+                    bg = g + lit * 0.74f;
+                    bb = b + lit * 0.56f;
+                    if (!behind) {
+                        r += (br - r) * in;
+                        g += (bg - g) * in;
+                        b += (bb - b) * in;
+                    }
                 }
                 float ry = py / tilt, rr = (float) Math.sqrt(px * px + ry * ry);
                 float t = (rr - inner) / (outer - inner);
                 float steep = (float) Math.sqrt(px * px + ry * ry / (tilt * tilt)) / Math.max(0.001f, rr);
                 float half = 0.85f * s * steep / (outer - inner);
-                if (t > -half && t < 1 + half && !(py < 0 && in >= 1)) {
+                if (t > -half && t < 1 + half && !(behind && in >= 1)) {
                     float a = (upTo(sum, (t + half) * n) - upTo(sum, (t - half) * n)) / (2 * half * n);
                     // The ball's shadow falls on the rings behind it, to the right.
                     float shade = 1;
@@ -99,10 +124,15 @@ final class Motifs {
                         shade = 0.05f + 0.95f * smooth(off * 16f + 0.5f);
                     }
                     float light = a * shade * (0.62f + 0.38f * smooth(0.5f - px * 0.8f));
-                    float cover = Math.min(1, a * 1.25f) * (py < 0 ? 1 - in : 1);
-                    r = r * (1 - cover) + 0.98f * light * (py < 0 ? 1 - in : 1);
-                    g = g * (1 - cover) + 0.84f * light * (py < 0 ? 1 - in : 1);
-                    b = b * (1 - cover) + 0.70f * light * (py < 0 ? 1 - in : 1);
+                    float keep = 1 - Math.min(1, a * 1.25f);
+                    r = r * keep + 0.98f * light;
+                    g = g * keep + 0.84f * light;
+                    b = b * keep + 0.70f * light;
+                }
+                if (behind && in > 0) { // the ball covers them once, or its edge turns dark
+                    r += (br - r) * in;
+                    g += (bg - g) * in;
+                    b += (bb - b) * in;
                 }
                 c[o] = r;
                 c[o + 1] = g;
@@ -139,7 +169,7 @@ final class Motifs {
         for (int y = 0, o = 0; y < h; y++) {
             for (int x = 0; x < w; x++, o += 3) {
                 float u = x * s - cx, v = y * s - cy, d = (float) Math.sqrt(u * u + v * v) - r0;
-                float out = clamp(d * h + 0.5f), up = Math.max(0, d);
+                float out = cover(d * h), up = Math.max(0, d);
                 float at = (float) (Math.atan2(v, u) / (2 * Math.PI) + 1) % 1 * n;
                 int i = (int) at;
                 float k = ray[i] + (ray[i + 1] - ray[i]) * (at - i);
@@ -147,9 +177,10 @@ final class Motifs {
                 float du = x * s - bx, dv = y * s - by, dd = du * du + dv * dv;
                 float bead = Pixels.exp(-dd * 900f) * 1.7f + Pixels.exp(-dd * 60f) * 0.40f + Pixels.exp(-dd * 9f) * 0.12f;
                 float dark = 0.05f * Pixels.exp(-Math.max(0, -d) * 26f); // earthshine along the moon's edge
-                c[o] = 0.006f + out * (0.95f * thin + 0.40f * near + 0.115f * far) + bead * (0.35f + 0.65f * out) + dark;
-                c[o + 1] = 0.007f + out * (0.86f * thin + 0.32f * near + 0.125f * far) + bead * 0.90f * (0.35f + 0.65f * out) + dark;
-                c[o + 2] = 0.014f + out * (0.80f * thin + 0.33f * near + 0.205f * far) + bead * 0.80f * (0.35f + 0.65f * out) + dark * 1.4f;
+                float r = 0.006f + bead * 0.35f + dark, g = 0.007f + bead * 0.315f + dark, b = 0.014f + bead * 0.28f + dark * 1.4f;
+                c[o] = blend(r, r + 0.95f * thin + 0.40f * near + 0.115f * far + bead * 0.65f, out);
+                c[o + 1] = blend(g, g + 0.86f * thin + 0.32f * near + 0.125f * far + bead * 0.585f, out);
+                c[o + 2] = blend(b, b + 0.80f * thin + 0.33f * near + 0.205f * far + bead * 0.52f, out);
             }
         }
         return develop(c, w, h);
@@ -168,7 +199,7 @@ final class Motifs {
                 float u = x * s, dx = u - cx, d = (float) Math.sqrt(dx * dx + dy * dy) - radius;
                 float du = u - sun, dv = v - sy, q = du * du + dv * dv;
                 float wide = Pixels.exp(-du * du / 0.70f), near = Pixels.exp(-du * du / 0.10f);
-                float up = Math.max(0, d), down = Math.max(0, -d), out = clamp(d * h + 0.5f);
+                float up = Math.max(0, d), down = Math.max(0, -d), out = cover(d * h);
                 float glow = Pixels.exp(-q * 14f), core = Pixels.exp(-q * 900f);
                 float red = Pixels.exp(-up * 30f), gold = Pixels.exp(-up * 70f), blue = Pixels.exp(-up * 8f);
                 float r = 0.006f + wide * (0.75f * red + 0.35f * gold + 0.10f * blue) + 0.45f * glow + 1.6f * core;
@@ -178,9 +209,9 @@ final class Motifs {
                 float gr = 0.008f + wide * (0.34f * in + 0.075f * deep) + near * 0.42f * in + 0.10f * glow;
                 float gg = 0.007f + wide * (0.12f * in + 0.028f * deep) + near * 0.20f * in + 0.04f * glow;
                 float gb = 0.014f + wide * (0.11f * in + 0.060f * deep) + near * 0.06f * in + 0.02f * glow;
-                c[o] = gr + (r - gr) * out;
-                c[o + 1] = gg + (g - gg) * out;
-                c[o + 2] = gb + (b - gb) * out;
+                c[o] = blend(gr, r, out);
+                c[o + 1] = blend(gg, g, out);
+                c[o + 2] = blend(gb, b, out);
             }
         }
         return develop(c, w, h);

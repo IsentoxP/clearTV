@@ -127,8 +127,8 @@ foreground apps need memory.
   at once: in `settings global alarm_manager_constants` up to Android 11, and in
   `device_config` namespace `alarm_manager` on Android 12 and later, which ignore
   the global setting.
-- A plain overlay covers Amazon's home before it draws and is removed once clearTV
-  home is on screen. HOME from an app shows about 0.3 s of black.
+- An overlay with a small copy of your background covers Amazon's home before it draws and is removed once clearTV
+  home is on screen, so a slow start after Android freed its memory is not black.
 - Fire OS 8 (Android 11) only lets an app start an activity while it has a visible
   window. The cover is that window, so `Guard` fires the launch after the cover has
   drawn. No permission is involved.
