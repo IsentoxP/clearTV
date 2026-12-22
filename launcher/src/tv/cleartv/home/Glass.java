@@ -21,6 +21,10 @@ import android.graphics.Shader;
 final class Glass {
     /** Screen pixels per computed pixel. */
     static final int SCALE = 3;
+    /** Blur of the pane's middle: enough to read on, little enough that the picture stays recognisable. */
+    private static final int FROST = 3;
+    /** Width of the curved rim, in dp. */
+    private static final int BEZEL = 24;
 
     /** What lies behind the glass: the background scaled down, once clear and once frosted. */
     static final class Source {
@@ -44,17 +48,10 @@ final class Glass {
             int[] frost = clear.clone();
             int[] spare = new int[frost.length];
             for (int i = 0; i < 3; i++) {
-                blur(frost, spare, w, h, 7);
-                blur(spare, frost, h, w, 7);
+                blur(frost, spare, w, h, FROST);
+                blur(spare, frost, h, w, FROST);
             }
             return new Source(w, h, clear, frost);
-        }
-
-        /** A source that is soft already (Aurora), used as it is. */
-        static Source soft(Bitmap picture, int screenW, int screenH, int dim) {
-            int w = Math.max(1, screenW / SCALE), h = Math.max(1, screenH / SCALE);
-            int[] px = pixels(picture, w, h, dim);
-            return new Source(w, h, px, px);
         }
 
         private static int[] pixels(Bitmap picture, int w, int h, int dim) {
@@ -157,6 +154,9 @@ final class Glass {
         private Bitmap bitmap;
         private int bw, bh, seen = -1, seenTint;
         private float seenX, seenY, seenW, seenH, seenR, seenMix;
+        /** Set while the pane glides: half the resolution, which the eye cannot follow anyway. */
+        boolean moving;
+        private boolean seenMoving;
         private final RectF edge = new RectF();
         /** The glass as a shader on a round rect: no clipPath, whose stencil the GPU pays for. */
         private final Paint picture = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
@@ -293,7 +293,7 @@ final class Glass {
 
         private void compute(Source s, float x, float y, float w, float h, float r, int tint, float mix) {
             if (bitmap != null && seen == generation && seenX == x && seenY == y && seenW == w
-                    && seenH == h && seenR == r && seenTint == tint && seenMix == mix) {
+                    && seenH == h && seenR == r && seenTint == tint && seenMix == mix && seenMoving == moving) {
                 return;
             }
             seen = generation;
@@ -304,9 +304,10 @@ final class Glass {
             seenR = r;
             seenTint = tint;
             seenMix = mix;
-            // Heavily tinted lenses (68-90% solid accent, moving every frame) compute at half
-            // resolution (4x fewer pixels & GPU upload); clear dock bodies stay at full SCALE.
-            int scale = mix >= 0.5f ? SCALE * 2 : SCALE;
+            seenMoving = moving;
+            // A gliding lens and a heavily tinted one compute at half resolution (4x fewer
+            // pixels & GPU upload); clear glass at rest gets full SCALE.
+            int scale = moving || mix >= 0.5f ? SCALE * 2 : SCALE;
             bw = Math.max(2, Math.round(w / scale));
             bh = Math.max(2, Math.round(h / scale));
             if (px.length < bw * bh) px = new int[bw * bh];
@@ -317,7 +318,7 @@ final class Glass {
                 bitmap = Bitmap.createBitmap(mw, mh, Bitmap.Config.ARGB_8888);
             }
             bend(px, bw, bh, s, x / SCALE, y / SCALE, w / bw / SCALE, h / bh / SCALE,
-                    r / SCALE, Math.min(r, 17 * density) / SCALE, tint, mix);
+                    r / SCALE, Math.min(r, BEZEL * density) / SCALE, tint, mix);
             bitmap.setPixels(px, 0, bw, 0, 0, bw, bh);
             // The bitmap can be larger than this pane: repeat the last column and row, so the
             // filtered edge never blends in pixels of an earlier, larger lens.
@@ -334,7 +335,7 @@ final class Glass {
     static {
         for (int i = 0; i <= PUSH_N; i++) {
             float t = i / (float) PUSH_N;
-            PUSH[i] = 1.25f * (1f - (float) Math.sqrt(1f - t * t * 0.985f));
+            PUSH[i] = 1.55f * (1f - (float) Math.sqrt(1f - t * t * 0.985f));
         }
     }
 

@@ -94,6 +94,8 @@ final class GlassPanel extends LinearLayout
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        // The shadow lies outside the pane: a parent that clips leaves dark squares at the corners.
+        if (getParent() instanceof ViewGroup) ((ViewGroup) getParent()).setClipChildren(false);
         getViewTreeObserver().addOnPreDrawListener(this);
         getViewTreeObserver().addOnGlobalFocusChangeListener(this);
         follow(findFocus());
@@ -182,7 +184,8 @@ final class GlassPanel extends LinearLayout
         drawnGeneration = Glass.generation;
         if (Glass.black() && !overVideo) body.outline(canvas, bounds, corner(getHeight()));
         else body.draw(canvas, bounds, corner(getHeight()), at[0], at[1], tone, toneMix, 1f, 1f, refract);
-        if (step()) postInvalidateOnAnimation();
+        lens.moving = step();
+        if (lens.moving) postInvalidateOnAnimation();
     }
 
     @Override

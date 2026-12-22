@@ -50,11 +50,10 @@ final class Tile extends View implements GlassPanel.Target {
     private final int accent;
     private boolean moving;
     private final AfterglowTile afterglow;
-    /** App logos › Accent colour: the logo's mask in {@link #monoPaint} on an accent card. */
+    /** App logos › Accent colour: the logo's mask in {@link #monoPaint} on a card of glass. */
     private final boolean themed;
     private final Paint monoCard = new Paint(), monoFocus = new Paint();
     private final Paint monoPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-    private final int monoInk, monoFocusInk;
     private final RectF monoBox = new RectF();
     private CharSequence underText;
     private int filledWith = 1;
@@ -75,18 +74,12 @@ final class Tile extends View implements GlassPanel.Target {
                 ? new AfterglowTile(c, item.id, title, accent) : null;
         themed = app && afterglow == null && "accent".equals(Config.get(c).get(Config.LOGOS));
         if (themed) {
-            // The accent, deepened so a white logo reads on it; the focused card a little lighter.
-            int cardTop = AuroraPalette.mix(accent, 0xFF000000, 0.30f);
-            int focusTop = AuroraPalette.mix(accent, 0xFF000000, 0.10f);
-            monoCard.setShader(new LinearGradient(0, 0, 0, cardH, cardTop,
-                    AuroraPalette.mix(accent, 0xFF000000, 0.52f), Shader.TileMode.CLAMP));
-            monoFocus.setShader(new LinearGradient(0, 0, 0, cardH, focusTop,
-                    AuroraPalette.mix(accent, 0xFF000000, 0.34f), Shader.TileMode.CLAMP));
-            monoInk = Ui.ink(cardTop);
-            monoFocusInk = Ui.ink(AuroraPalette.mix(accent, 0xFF000000, 0.22f));
-            monoPaint.setColor(monoInk);
-        } else {
-            monoInk = monoFocusInk = Ui.TEXT;
+            // A thin sheet of glass with a breath of the accent: the dock's bent picture shows through
+            // it, and moves behind it while the row glides, at no cost.
+            int tint = Pixels.mix(accent, 0xFFFFFFFF, 0.45f) & 0x00FFFFFF;
+            monoCard.setShader(new LinearGradient(0, 0, 0, cardH, 0x36000000 | tint, 0x14000000 | tint, Shader.TileMode.CLAMP));
+            monoFocus.setShader(new LinearGradient(0, 0, 0, cardH, 0x24FFFFFF, 0x05FFFFFF, Shader.TileMode.CLAMP));
+            monoPaint.setColor(Ui.TEXT);
         }
         labelAlways = "always".equals(labels);
         labelOnFocus = "focus".equals(labels);
@@ -149,7 +142,9 @@ final class Tile extends View implements GlassPanel.Target {
 
     @Override
     public float lensMix() {
-        return app ? 0.68f : GlassPanel.SOLID;
+        if (!app) return GlassPanel.SOLID;
+        // Clear glass around a glass card; white needs less, or a white logo would not read on it.
+        return themed ? accent == 0xFFFFFFFF ? 0.20f : 0.34f : 0.68f;
     }
 
     @Override
@@ -268,8 +263,8 @@ final class Tile extends View implements GlassPanel.Target {
                 ? 0xFF3A3F4B : item.backgroundColor;
         if (filledWith != color) {
             filledWith = color;
-            fill.setShader(new LinearGradient(0, 0, 0, cardH, AuroraPalette.mix(color, 0xFFFFFFFF, 0.30f),
-                    AuroraPalette.mix(color, 0xFF000000, 0.12f), Shader.TileMode.CLAMP));
+            fill.setShader(new LinearGradient(0, 0, 0, cardH, Pixels.mix(color, 0xFFFFFFFF, 0.30f),
+                    Pixels.mix(color, 0xFF000000, 0.12f), Shader.TileMode.CLAMP));
         }
         canvas.drawRect(card, fill);
         Drawable plate = item.plate;
@@ -281,11 +276,10 @@ final class Tile extends View implements GlassPanel.Target {
         icon.draw(canvas);
     }
 
-    /** App logos › Accent colour: the card in the accent, the logo's mask on it in white (or black on white). */
+    /** App logos › Accent colour: a card of glass with the logo's mask on it in white. */
     private void drawMono(Canvas canvas, Bitmap mono) {
         boolean focused = isFocused();
         canvas.drawRect(card, focused ? monoFocus : monoCard);
-        monoPaint.setColor(focused ? monoFocusInk : monoInk);
         if (item.monoSquare) {
             float size = cardH * 0.66f;
             monoBox.set((cardW - size) / 2, (cardH - size) / 2, (cardW + size) / 2, (cardH + size) / 2);

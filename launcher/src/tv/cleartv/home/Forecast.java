@@ -1,6 +1,7 @@
 package tv.cleartv.home;
 
 import android.content.Context;
+import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -8,11 +9,11 @@ import android.widget.TextView;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.List;
-import java.util.Locale;
 
 /**
- * OK on the weather line: a pane of glass with today and the next three days, each with its
- * weekday, the tinted picture ({@link WeatherView.Icon}), high and low, and the chance of rain.
+ * OK on the weather line: a pane of glass with the next hours ({@link Hours}), then today and the next three days, each with its
+ * weekday, the tinted picture ({@link WeatherView.Icon}), high and low, and the chance of rain,
+ * and the sun's rise and set.
  * The days come with the same request as the line ({@link Weather#url}); nothing is fetched here.
  */
 final class Forecast {
@@ -26,17 +27,40 @@ final class Forecast {
         int tomorrow = Weather.date(cal);
         List<Weather.Day> days = now.from(today);
         if (days.isEmpty()) return;
+        Config cfg = Config.get(c);
+        String mode = cfg.get(Config.CLOCK);
+        boolean h24 = "24h".equals(mode) || "auto".equals(mode) && DateFormat.is24HourFormat(c);
+        LinearLayout all = new LinearLayout(c);
+        all.setOrientation(LinearLayout.VERTICAL);
+        List<Weather.Hour> hours = now.hoursFrom(System.currentTimeMillis());
+        if (hours.size() > 1) {
+            all.addView(new Hours(c, hours, now.offset, h24, cfg.accent()), new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
         LinearLayout row = new LinearLayout(c);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(Ui.dp(c, 8), Ui.dp(c, 6), Ui.dp(c, 8), Ui.dp(c, 12));
         for (Weather.Day d : days) {
             String name = d.date == today ? c.getString(R.string.forecast_today)
-                    : d.date == tomorrow ? c.getString(R.string.forecast_tomorrow) : weekday(d.date);
+                    : d.date == tomorrow ? c.getString(R.string.forecast_tomorrow) : weekday(c, d.date);
             row.addView(day(c, name, d), new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         }
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        rowLp.topMargin = Ui.dp(c, 16);
+        all.addView(row, rowLp);
+        Weather.Day first = days.get(0);
+        if (first.date == today && first.rise >= 0) {
+            TextView sun = Ui.text(c, 13, 0xBFFFD9A0, Ui.MEDIUM);
+            sun.setText(c.getString(R.string.forecast_sun, Hours.clock(first.rise, h24, false), Hours.clock(first.set, h24, false)));
+            sun.setGravity(Gravity.CENTER);
+            sun.setPadding(0, Ui.dp(c, 2), 0, Ui.dp(c, 12));
+            all.addView(sun, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
         new Sheet(c, c.getString(R.string.forecast_title), null).wide(168 * days.size() + 40)
-                .content(row).show();
+                .content(all).show();
     }
 
     private static LinearLayout day(Context c, String name, Weather.Day d) {
@@ -84,10 +108,10 @@ final class Forecast {
                 LinearLayout.LayoutParams.WRAP_CONTENT);
     }
 
-    private static String weekday(int date) {
+    private static String weekday(Context c, int date) {
         Calendar cal = Calendar.getInstance();
         cal.clear();
         cal.set(date / 10000, date / 100 % 100 - 1, date % 100);
-        return new SimpleDateFormat("EEEE", Locale.getDefault()).format(cal.getTime());
+        return new SimpleDateFormat("EEEE", Ui.locale(c)).format(cal.getTime());
     }
 }

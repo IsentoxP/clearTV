@@ -15,7 +15,8 @@ import android.widget.TextView;
  * frame ({@link #drift}), so no pixel shows the same thing all evening.
  */
 final class Saver extends FrameLayout {
-    final TextView clock, date, weather;
+    final GlassText clock;
+    final TextView date, weather;
     private final LinearLayout weatherRow;
     private final WeatherView.Icon icon;
     private final LinearLayout group;
@@ -37,7 +38,10 @@ final class Saver extends FrameLayout {
         date = Ui.text(c, 22, 0xCCFFFFFF, Ui.BOLD);
         date.setAllCaps(true);
         date.setLetterSpacing(0.18f);
-        clock = Ui.text(c, 170, 0xEBFFFFFF, Ui.CLOCK);
+        clock = new GlassText(c);
+        clock.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 170);
+        clock.setTextColor(0xEBFFFFFF);
+        clock.setTypeface(Ui.CLOCK);
         clock.setIncludeFontPadding(false);
         clock.setShadowLayer(Ui.dp(c, 18), 0, Ui.dp(c, 2), 0x66000000);
         weather = Ui.text(c, 22, 0xCCFFFFFF, Ui.BOLD);

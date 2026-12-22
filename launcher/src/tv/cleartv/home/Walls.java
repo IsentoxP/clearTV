@@ -19,7 +19,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.util.Calendar;
 
 /** The still picture behind the home screen and Options, and the glass source made from it. */
 final class Walls {
@@ -29,10 +28,6 @@ final class Walls {
     private final String scene;
     private final int dim;
     private final boolean calm;
-    /** {@link Slate}: painted here, at {@link #level} with {@link #accent}; {@link Nebula}: tinted with {@link #accent}. */
-    static final String SLATE = "schiefer", NEBULA = "nebel-akzent";
-    private final boolean slate, nebula;
-    private final int level, accent;
     private volatile boolean calmFailed;
     private final Config cfg;
     private final String photo;
@@ -55,15 +50,8 @@ final class Walls {
         scene = preview ? Config.sceneNow(look)
                 : "scene".equals(mode) || "image".equals(mode) && file == null ? cfg.scene() : null;
         dim = Integer.parseInt(cfg.get(Config.DIM));
-        slate = SLATE.equals(scene);
-        nebula = NEBULA.equals(scene);
-        // Slate and the tinted Nebula are calm already and carry the accent; Slate's brightness follows the clock.
-        calm = !slate && !nebula && "calm".equals(cfg.get(Config.TONE));
-        Calendar now = Calendar.getInstance();
-        level = slate ? Slate.level(now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)) : 0;
-        accent = slate || nebula ? preview ? cfg.accentWith(look) : cfg.accent() : 0;
+        calm = "calm".equals(cfg.get(Config.TONE));
         String name = photo != null ? photo
-                : slate || nebula ? "scene:" + scene + ":" + level + ":" + Integer.toHexString(accent)
                 : scene != null ? "scene:" + scene : null;
         key = name == null ? null : calm ? name + ":calm" : name;
     }
@@ -119,7 +107,7 @@ final class Walls {
             if (file != null) {
                 b = decode(file, m.widthPixels, m.heightPixels, 1080, 2, Bitmap.Config.ARGB_8888);
             } else {
-                b = picture(c, m.widthPixels, m.heightPixels, 1);
+                b = picture(m.widthPixels, m.heightPixels);
             }
             if (calm && b != null) {
                 Bitmap calmed = calm(b);
@@ -136,33 +124,16 @@ final class Walls {
         }
     }
 
-    /** The built-in picture: painted at {@code w}x{@code h}, or its JPEG decoded at 1/{@code sample}. */
-    private Bitmap picture(Context c, int w, int h, int sample) {
-        if (slate) return Bitmap.createBitmap(Slate.paint(w, h, level, accent), w, h, Bitmap.Config.ARGB_8888);
-        if (Scenes.has(scene)) return Bitmap.createBitmap(Scenes.paint(scene, w, h), w, h, Bitmap.Config.ARGB_8888);
-        String name = nebula ? "nebel" : scene;
-        int id = c.getResources().getIdentifier("scene_" + name, "drawable", c.getPackageName());
-        BitmapFactory.Options o = new BitmapFactory.Options();
-        o.inScaled = false;
-        o.inMutable = nebula;
-        o.inSampleSize = sample;
-        Bitmap b = id == 0 ? null : BitmapFactory.decodeResource(c.getResources(), id, o);
-        if (b != null && nebula) {
-            int bw = b.getWidth(), bh = b.getHeight();
-            int[] px = new int[bw * bh];
-            b.getPixels(px, 0, bw, 0, 0, bw, bh);
-            Nebula.tint(px, accent);
-            b.setPixels(px, 0, bw, 0, 0, bw, bh);
-        }
-        return b;
+    private Bitmap picture(int w, int h) {
+        return Bitmap.createBitmap(Scenes.paint(scene, w, h), w, h, Bitmap.Config.ARGB_8888);
     }
 
     /** The built-in picture small, for the preview's strip. Off the UI thread; null on failure. */
-    Bitmap thumb(Context c) {
+    Bitmap thumb() {
         try {
-            Bitmap b = picture(c, 320, 180, 2);
-            // Halved by averaging; decoding smaller at once leaves jagged edges.
-            if (b != null && b.getWidth() > 640) {
+            Bitmap b = picture(640, 360);
+            // Halved by averaging: painted smaller at once, the fine lines would turn jagged.
+            if (b != null) {
                 b = Bitmap.createScaledBitmap(b, b.getWidth() / 2, b.getHeight() / 2, true);
             }
             Bitmap quiet = calm && b != null ? calm(b) : null;
@@ -301,9 +272,9 @@ final class Walls {
     /** Less saturated and a little darker, the way a picture looks through tinted glass. */
     static ColorMatrix calming() {
         ColorMatrix m = new ColorMatrix();
-        m.setSaturation(0.6f);
+        m.setSaturation(0.8f);
         ColorMatrix dark = new ColorMatrix();
-        dark.setScale(0.78f, 0.78f, 0.8f, 1f);
+        dark.setScale(0.86f, 0.86f, 0.88f, 1f);
         m.postConcat(dark);
         return m;
     }

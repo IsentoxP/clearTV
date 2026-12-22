@@ -128,17 +128,17 @@ final class Config {
             new String[] {"auto", "tv", "home"},
             new String[] {"Automatic", "The TV's app", "clearTV home"});
     static final Choice BACKGROUND = new Choice("background", "Background", "scene",
-            new String[] {"scene", "black", "graphite", "midnight", "image", "adaptive", "adaptive-tint", "aurora", "video"},
-            new String[] {"Built-in picture", "Black (OLED)", "Graphite", "Midnight", "Image file", "Adaptive solid", "Adaptive wallpaper tint", "Aurora", "Video file"});
-    /** The pictures that come with the app (res/drawable-nodpi/scene_*); auto follows the clock. */
-    static final Choice SCENE = new Choice("scene", "Picture", "nebel",
-            new String[] {"nebel", "ozean", "abendrot", "wald", "graphit", "schiefer", "nebel-akzent", "duene", "seide", "auto"},
-            new String[] {"Nebula", "Ocean", "Sunset", "Forest", "Graphite", "Slate", "Nebula in the accent", "Dune", "Midnight silk", "By time of day"});
+            new String[] {"scene", "black", "image", "adaptive", "adaptive-tint", "video"},
+            new String[] {"Built-in picture", "Black (OLED)", "Image file", "Adaptive solid", "Adaptive wallpaper tint", "Video file"});
+    /** The pictures that come with the app, painted by {@link Scenes}; auto follows the clock, daily the date. */
+    static final Choice SCENE = new Choice("scene", "Picture", "horizont",
+            new String[] {"horizont", "morgenrot", "wellen", "papier", "faecher", "schleife", "prisma", "kapseln", "eklipse", "ringe", "polarlicht", "berge", "duene", "auto", "daily"},
+            new String[] {"Horizon", "Dawn", "Waves", "Paper", "Fan", "Ribbon", "Prism", "Capsules", "Eclipse", "Rings", "Northern lights", "Misty mountains", "Dune", "By time of day", "A new one daily"});
     /** Simple: plain translucent panes, for a TV where the bending costs too much. */
     static final Choice GLASS = new Choice("glass", "Glass effect", "full",
             new String[] {"full", "simple"}, new String[] {"Full", "Simple"});
     /** Calm: the background a little darker and less saturated, so the glass stays the loudest thing. */
-    static final Choice TONE = new Choice("tone", "Colours", "calm",
+    static final Choice TONE = new Choice("tone", "Colors", "calm",
             new String[] {"calm", "vivid"}, new String[] {"Calm", "Vivid"});
     static final Choice DIM = new Choice("dim", "Image dim", "0",
             new String[] {"0", "20", "40", "60", "80"},
@@ -169,13 +169,20 @@ final class Config {
             new String[] {"off", "on"}, new String[] {"Off", "On"});
     /** Accent colour: every app tile is its logo in white on a card in the accent colour (Logo). */
     static final Choice LOGOS = new Choice("logos", "App logos", "original",
-            new String[] {"original", "accent"}, new String[] {"Original", "Accent colour"});
+            new String[] {"original", "accent"}, new String[] {"Original", "Accent color"});
     /** Evening: from about 22:00 to 06:00 the whole screen a little darker and warmer (Home.evening). */
     static final Choice EVENING = new Choice("evening", "Evening mode", "on",
             new String[] {"on", "off"}, new String[] {"On", "Off"});
+    /** Where the large clock stands. The docks follow it to the left edge. */
+    static final Choice PLACE = new Choice("clock_place", "Clock position", "low",
+            new String[] {"low", "corner", "center"}, new String[] {"Above the apps", "Top left", "Center"});
     /** "Good morning" / "Good afternoon" / "Good evening" above the clock. */
     static final Choice GREETING = new Choice("greeting", "Greeting", "on",
             new String[] {"on", "off"}, new String[] {"Shown", "Hidden"});
+
+    /** The app in another language than the TV; {@link Ui#speak} applies it. */
+    static final Choice LANGUAGE = new Choice("language", "Language", "auto",
+            new String[] {"auto", "en", "de"}, new String[] {"System", "English", "Deutsch"});
 
     /** Folder of wallpapers, next to home.conf, that Background › Image file rotates through. */
     static final String WALLPAPERS = "wallpapers";
@@ -201,16 +208,22 @@ final class Config {
     /** The photo in use; empty: none; null: not looked up yet, so {@link #PHOTO} counts. */
     private String photo;
 
-    /** Accent "Matching the background" on a built-in picture; 0 for one that takes the accent itself. */
+    /** Accent "Matching the background" on a built-in picture. */
     static int sceneAccent(String scene) {
         switch (sceneNow(scene)) {
-            case "nebel": return 0xFFA393C4;
-            case "ozean": return 0xFF74A9AD;
-            case "abendrot": return 0xFFC4907C;
-            case "wald": return 0xFF8CAB95;
-            case "graphit": return 0xFFA3AAB5;
+            case "morgenrot": return 0xFFC99684;
+            case "eklipse": return 0xFFA9A6BE;
+            case "ringe": return 0xFFC2AC90;
+            case "wellen": return 0xFF7FB4C4;
+            case "papier": return 0xFFCB9A94;
+            case "faecher": return 0xFF8E9FD8;
+            case "schleife": return 0xFF9DB0C6;
+            case "prisma": return 0xFF86A5DE;
+            case "kapseln": return 0xFFB3AAC6;
             case "duene": return 0xFFC2A07F;
-            case "seide": return 0xFF8D9AC0;
+            case "polarlicht": return 0xFF7FB0A0;
+            case "berge": return 0xFFA898B4;
+            case "horizont": return 0xFF8FA6CC;
             default: return 0;
         }
     }
@@ -224,7 +237,6 @@ final class Config {
                 if (c == 0) c = sceneAccent(scene);
                 break;
             case "scene": c = sceneAccent(scene); break;
-            case "midnight": c = 0xFF8197B0; break;
             default: break;
         }
         return c != 0 ? c : daily(Calendar.getInstance());
@@ -236,7 +248,7 @@ final class Config {
         if (v != null && v.startsWith("#") || "white".equals(get(ACCENT))) return false;
         switch (background) {
             case "scene": return sceneAccent(scene) != 0;
-            case "image": case "adaptive-tint": case "midnight": return true;
+            case "image": case "adaptive-tint": return true;
             default: return false;
         }
     }
@@ -285,14 +297,19 @@ final class Config {
         save();
     }
 
-    static int daily(Calendar now) {
+    /** Counts days that turn at 04:00. */
+    private static int day(Calendar now) {
         Calendar c = (Calendar) now.clone();
         c.add(Calendar.HOUR_OF_DAY, -4);
-        int day = c.get(Calendar.YEAR) * 366 + c.get(Calendar.DAY_OF_YEAR);
+        return c.get(Calendar.YEAR) * 366 + c.get(Calendar.DAY_OF_YEAR);
+    }
+
+    static int daily(Calendar now) {
+        int day = day(now);
         return DAILY[(day * 5 % DAILY.length + DAILY.length) % DAILY.length];
     }
 
-    private static final int[] BACKGROUNDS = {0xFF000000, 0xFF000000, 0xFF141518, 0xFF0B1220, 0xFF000000, 0xFF141518, 0xFF141518, 0xFF000000, 0xFF000000};
+    private static final int[] BACKGROUNDS = {0xFF000000, 0xFF000000, 0xFF000000, 0xFF141518, 0xFF141518, 0xFF000000};
 
     private static Config instance;
 
@@ -624,12 +641,17 @@ final class Config {
         return sceneNow(get(SCENE));
     }
 
-    /** {@code s}, or for "auto" the picture of this time of day. */
+    /** "A new one daily": these in turn, seven apart. */
+    private static final String[] SCENE_DAYS = {"horizont", "papier", "wellen", "ringe", "faecher",
+        "morgenrot", "polarlicht", "schleife", "duene", "prisma", "eklipse", "berge", "kapseln"};
+
+    /** {@code s}, or for "auto" the picture of this time of day, for "daily" the one of this day. */
     static String sceneNow(String s) {
+        if ("daily".equals(s)) return SCENE_DAYS[day(Calendar.getInstance()) * 7 % SCENE_DAYS.length];
         if (!"auto".equals(s)) return s;
         int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        return h >= 6 && h < 11 ? "wald" : h >= 11 && h < 17 ? "ozean"
-                : h >= 17 && h < 21 ? "abendrot" : "nebel";
+        return h >= 6 && h < 11 ? "morgenrot" : h >= 11 && h < 17 ? "papier"
+                : h >= 17 && h < 21 ? "wellen" : "horizont";
     }
 
     /** True when visited() in onResume() will advance the chosen wallpaper. */

@@ -32,6 +32,8 @@ final class Weather {
     static final String GEO_HOST = "https://geocoding-api.open-meteo.com/v1/search";
     /** Today and the next three days. */
     static final int DAYS = 4;
+    /** Hours asked for; the window shows {@link Hours#SHOWN} of them, so an older answer still fills it. */
+    static final int HOURS = 24;
 
     /** Rounds a coordinate to ~1 km (two decimals), matching what leaves the TV. */
     static String coord(double v) {
@@ -80,6 +82,7 @@ final class Weather {
         return HOST + String.format(Locale.ROOT, "?latitude=%.2f&longitude=%.2f", la, lo)
                 + "&current=temperature_2m,weather_code,is_day"
                 + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+                + ",sunrise,sunset&hourly=temperature_2m,weather_code,precipitation_probability&forecast_hours=" + HOURS
                 + "&timezone=auto&forecast_days=" + DAYS;
     }
 
@@ -117,28 +120,59 @@ final class Weather {
 
     static final int CLEAR = 0, PARTLY = 1, CLOUDY = 2, FOG = 3, RAIN = 4, SNOW = 5, STORM = 6;
 
-    /** One day of the forecast: date as yyyymmdd, WMO code, high and low, rain chance (-1: none). */
+    /**
+     * One day of the forecast: date as yyyymmdd, WMO code, high and low, rain chance (-1: none),
+     * sunrise and sunset in minutes of the day at the place (-1: none, as in a polar night). */
     static final class Day {
-        final int date, code, max, min, rain;
+        final int date, code, max, min, rain, rise, set;
 
-        Day(int date, int code, int max, int min, int rain) {
+        Day(int date, int code, int max, int min, int rain, int rise, int set) {
             this.date = date;
             this.code = code;
             this.max = max;
             this.min = min;
             this.rain = rain;
+            this.rise = rise;
+            this.set = set;
         }
 
         String encode() {
-            return date + ":" + code + ":" + max + ":" + min + ":" + rain;
+            return date + ":" + code + ":" + max + ":" + min + ":" + rain + ":" + rise + ":" + set;
         }
 
         static Day decode(String s) {
             String[] p = s.split(":");
-            if (p.length != 5) return null;
+            if (p.length != 7) return null;
             try {
                 return new Day(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]),
-                        Integer.parseInt(p[3]), Integer.parseInt(p[4]));
+                        Integer.parseInt(p[3]), Integer.parseInt(p[4]), Integer.parseInt(p[5]), Integer.parseInt(p[6]));
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+    }
+
+    /** One hour: when it begins, WMO code, tenths of a degree, rain chance (-1: none). */
+    static final class Hour {
+        final long at;
+        final int code, temp, rain;
+
+        Hour(long at, int code, int temp, int rain) {
+            this.at = at;
+            this.code = code;
+            this.temp = temp;
+            this.rain = rain;
+        }
+
+        String encode() {
+            return "h:" + at + ":" + code + ":" + temp + ":" + rain;
+        }
+
+        static Hour decode(String s) {
+            String[] p = s.split(":");
+            if (p.length != 5) return null;
+            try {
+                return new Hour(Long.parseLong(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]), Integer.parseInt(p[4]));
             } catch (NumberFormatException e) {
                 return null;
             }
@@ -152,8 +186,11 @@ final class Weather {
         final long at;
         /** Today first; empty for an answer saved by version 2.0. */
         final Day[] days;
+        final Hour[] hours;
+        /** The place's clock against UTC, in seconds. */
+        final int offset;
 
-        Now(int temp, int code, boolean day, int max, int min, long at, Day[] days) {
+        Now(int temp, int code, boolean day, int max, int min, long at, Day[] days, Hour[] hours, int offset) {
             this.temp = temp;
             this.code = code;
             this.day = day;
@@ -161,13 +198,17 @@ final class Weather {
             this.min = min;
             this.at = at;
             this.days = days;
+            this.hours = hours;
+            this.offset = offset;
         }
 
         String encode() {
             StringBuilder b = new StringBuilder();
             b.append(temp).append(',').append(code).append(',').append(day ? 1 : 0).append(',')
-                    .append(max).append(',').append(min).append(',').append(at);
+                    .append(max).append(',').append(min).append(',').append(at)
+                    .append(',').append(offset);
             for (Day d : days) b.append(';').append(d.encode());
+            for (Hour h : hours) b.append(';').append(h.encode());
             return b.toString();
         }
 
@@ -175,16 +216,22 @@ final class Weather {
             if (s == null) return null;
             String[] parts = s.split(";");
             String[] p = parts[0].split(",");
-            if (p.length != 6) return null;
+            if (p.length != 7) return null;
             List<Day> days = new ArrayList<>();
+            List<Hour> hours = new ArrayList<>();
             for (int i = 1; i < parts.length; i++) {
+                if (parts[i].startsWith("h:")) {
+                    Hour h = Hour.decode(parts[i]);
+                    if (h != null) hours.add(h);
+                    continue;
+                }
                 Day d = Day.decode(parts[i]);
                 if (d != null) days.add(d);
             }
             try {
                 return new Now(Integer.parseInt(p[0]), Integer.parseInt(p[1]), "1".equals(p[2]),
                         Integer.parseInt(p[3]), Integer.parseInt(p[4]), Long.parseLong(p[5]),
-                        days.toArray(new Day[0]));
+                        days.toArray(new Day[0]), hours.toArray(new Hour[0]), Integer.parseInt(p[6]));
             } catch (NumberFormatException e) {
                 return null;
             }
@@ -192,6 +239,13 @@ final class Weather {
 
         boolean fresh(long now) {
             return now - at < STALE_MS && at - now < STALE_MS;
+        }
+
+        /** The hours from the running one on. */
+        List<Hour> hoursFrom(long now) {
+            List<Hour> out = new ArrayList<>();
+            for (Hour h : hours) if (h.at + 3600_000L > now) out.add(h);
+            return out;
         }
 
         /** The days from {@code today} (yyyymmdd) on, at most {@link #DAYS}. */
@@ -217,10 +271,12 @@ final class Weather {
         if (daily == null) daily = new JSONObject();
         double temp = current.optDouble("temperature_2m"), code = current.optDouble("weather_code");
         if (Double.isNaN(temp) || Double.isNaN(code)) return null;
+        int offset = root.optInt("utc_offset_seconds");
         double max = item(daily.optJSONArray("temperature_2m_max"), 0);
         double min = item(daily.optJSONArray("temperature_2m_min"), 0);
         return new Now(round(temp), round(code), current.optDouble("is_day") != 0,
-                round(Double.isNaN(max) ? temp : max), round(Double.isNaN(min) ? temp : min), at, days(daily));
+                round(Double.isNaN(max) ? temp : max), round(Double.isNaN(min) ? temp : min), at, days(daily),
+                hours(root.optJSONObject("hourly"), offset), offset);
     }
 
     /** The daily arrays as days; a day without date, code, high or low is left out. */
@@ -234,10 +290,47 @@ final class Weather {
             double min = item(daily.optJSONArray("temperature_2m_min"), i);
             double rain = item(daily.optJSONArray("precipitation_probability_max"), i);
             if (date == 0 || Double.isNaN(code) || Double.isNaN(max) || Double.isNaN(min)) continue;
+            int rise = minute(text(daily, "sunrise", i)), set = minute(text(daily, "sunset", i));
+            boolean sun = rise >= 0 && set > rise;
             out.add(new Day(date, round(code), round(max), round(min),
-                    Double.isNaN(rain) ? -1 : Math.max(0, Math.min(100, round(rain)))));
+                    Double.isNaN(rain) ? -1 : Math.max(0, Math.min(100, round(rain))), sun ? rise : -1, sun ? set : -1));
         }
         return out.toArray(new Day[0]);
+    }
+
+    /** The hourly arrays as hours, stopping at the first one that is incomplete. */
+    private static Hour[] hours(JSONObject hourly, int offset) {
+        List<Hour> out = new ArrayList<>();
+        JSONArray times = hourly == null ? null : hourly.optJSONArray("time");
+        for (int i = 0; times != null && i < times.length() && i < HOURS; i++) {
+            String t = times.optString(i);
+            int date = t.length() == 16 ? date(t.substring(0, 10)) : 0, minute = minute(t);
+            double code = item(hourly.optJSONArray("weather_code"), i);
+            double temp = item(hourly.optJSONArray("temperature_2m"), i);
+            double rain = item(hourly.optJSONArray("precipitation_probability"), i);
+            if (date == 0 || minute < 0 || Double.isNaN(code) || Double.isNaN(temp)) break;
+            java.util.Calendar c = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"), Locale.ROOT);
+            c.clear();
+            c.set(date / 10000, date / 100 % 100 - 1, date % 100, 0, minute);
+            out.add(new Hour(c.getTimeInMillis() - offset * 1000L, round(code), round(temp * 10),
+                    Double.isNaN(rain) ? -1 : Math.max(0, Math.min(100, round(rain)))));
+        }
+        return out.toArray(new Hour[0]);
+    }
+
+    private static String text(JSONObject o, String key, int i) {
+        JSONArray a = o.optJSONArray(key);
+        return a == null ? "" : a.optString(i);
+    }
+
+    /** "2026-12-16T08:20" -> 500, the minute of the day, or -1. */
+    static int minute(String s) {
+        if (s == null || s.length() != 16 || s.charAt(13) != ':') return -1;
+        try {
+            return Integer.parseInt(s.substring(11, 13)) * 60 + Integer.parseInt(s.substring(14, 16));
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     /** NaN for a missing array, item or number. */

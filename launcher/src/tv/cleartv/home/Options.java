@@ -51,7 +51,6 @@ public final class Options extends Activity {
     private FrameLayout root;
     private ImageView wall;
     private View shade;
-    private Aurora aurora;
     private GlassPanel panel;
     private String shownWall;
     /** The picture asked for last; io skips one that has been stepped past already. */
@@ -63,6 +62,13 @@ public final class Options extends Activity {
     private volatile boolean stripOpen;
     private View stripFrom;
     private int panelAccent;
+    /** Extra: the row to focus after recreate(). */
+    private static final String FOCUS = "focus";
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Ui.speak(base));
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -73,9 +79,6 @@ public final class Options extends Activity {
         wall = new ImageView(this);
         wall.setScaleType(ImageView.ScaleType.CENTER_CROP);
         root.addView(wall, new FrameLayout.LayoutParams(MATCH, MATCH));
-        aurora = new Aurora(this);
-        aurora.setVisibility(View.GONE);
-        root.addView(aurora, new FrameLayout.LayoutParams(MATCH, MATCH));
         shade = new View(this);
         root.addView(shade, new FrameLayout.LayoutParams(MATCH, MATCH));
 
@@ -109,7 +112,7 @@ public final class Options extends Activity {
         Config.Choice idle = inputs.isEmpty() ? null : Input.idleChoice(cfg);
 
         add(list, R.string.group_design, Config.GLASS, Config.ACCENT, Config.TILES, Config.LAYOUT,
-                Config.POSITION, Config.LABELS, Config.TILE_STYLE, Config.LOGOS, Config.CHIPS, Config.CLOCK, Config.GREETING, Config.WEATHER);
+                Config.POSITION, Config.LABELS, Config.TILE_STYLE, Config.LOGOS, Config.CHIPS, Config.CLOCK, Config.PLACE, Config.GREETING, Config.WEATHER);
         list.addView(weatherLocationRow());
         list.addView(choice(Config.WEATHER_UNIT));
         for (Config.Choice c : new Config.Choice[] {Config.SAVER, Config.SAVER_LOOK, Config.SAVER_SHIFT,
@@ -142,7 +145,7 @@ public final class Options extends Activity {
         if (startup != null) list.addView(choice(startup));
         if (startup != null && idle != null) list.addView(choice(idle));
         list.addView(action(getString(R.string.inputs_on_home), () -> pick(Catalog.INPUTS)));
-        add(list, R.string.group_more, Config.LOCK);
+        add(list, R.string.group_more, Config.LANGUAGE, Config.LOCK);
         list.addView(action(getString(R.string.reset_layout), this::reset));
         list.addView(action(getString(R.string.export_settings), this::export));
         list.addView(action(getString(R.string.check_updates), this::checkUpdates));
@@ -160,6 +163,9 @@ public final class Options extends Activity {
 
         setContentView(root);
         refresh();
+        View back = list.findViewWithTag(getIntent().getStringExtra(FOCUS));
+        getIntent().removeExtra(FOCUS);
+        if (back != null) back.requestFocus();
     }
 
     @Override
@@ -167,7 +173,6 @@ public final class Options extends Activity {
         super.onPause();
         netGen++;
         closeStrip();
-        aurora.stop();
     }
 
     @Override
@@ -199,26 +204,13 @@ public final class Options extends Activity {
         panel.style(panelAccent, cfg.glassy());
         String mode = cfg.get(Config.BACKGROUND);
         int dim = Integer.parseInt(cfg.get(Config.DIM));
-        boolean glow = "aurora".equals(mode);
         root.setBackgroundColor(cfg.background());
         Glass.black("black".equals(mode));
-        shade.setBackgroundColor(glow || walls.key != null ? Color.argb(dim * 255 / 100, 0, 0, 0) : Color.TRANSPARENT);
-        aurora.setVisibility(glow ? View.VISIBLE : View.GONE);
-        if (glow) {
-            String auroraKey = "aurora:" + dim;
-            aurora.onFrame(frame -> {
-                // One picture is enough here: the pane covers text, not the light show.
-                if (auroraKey.equals(Glass.key)) return;
-                Glass.set(Glass.Source.soft(frame, aurora.getWidth(), aurora.getHeight(), dim), auroraKey);
-            });
-            aurora.start();
-        } else {
-            aurora.release();
-        }
+        shade.setBackgroundColor(walls.key != null ? Color.argb(dim * 255 / 100, 0, 0, 0) : Color.TRANSPARENT);
         if (walls.key == null) {
             wall.setImageDrawable(null);
             shownWall = shownGlass = null;
-            if (!glow && Glass.source() != null) Glass.set(null, null);
+            if (Glass.source() != null) Glass.set(null, null);
             return;
         }
         picture(walls);
@@ -289,7 +281,7 @@ public final class Options extends Activity {
             Walls small = new Walls(cfg, scene);
             io.execute(() -> {
                 if (!stripOpen) return;
-                Bitmap b = small.thumb(this);
+                Bitmap b = small.thumb();
                 runOnUiThread(() -> {
                     if (!isDestroyed()) t.show(b);
                 });
@@ -316,8 +308,6 @@ public final class Options extends Activity {
 
     private void preview(String scene) {
         if (strip == null || isDestroyed()) return;
-        aurora.setVisibility(View.GONE);
-        aurora.release();
         Glass.black(false);
         shade.setBackgroundColor(Color.argb(Integer.parseInt(cfg.get(Config.DIM)) * 255 / 100, 0, 0, 0));
         strip.style(cfg.accentWith(scene), cfg.glassy());
@@ -347,6 +337,7 @@ public final class Options extends Activity {
 
     private View choice(Config.Choice c) {
         LinearLayout row = row();
+        row.setTag(c.key);
         TextView name = label(Text.title(this, c));
         TextView value = Ui.text(this, 15, Ui.MUTED, Ui.MEDIUM);
         value.setGravity(Gravity.END);
@@ -378,7 +369,7 @@ public final class Options extends Activity {
             value.setTextColor(focused ? ink & 0x00FFFFFF | 0xCC000000 : 0xBFFFFFFF);
             String back = cfg.get(Config.BACKGROUND);
             boolean off = c == Config.SCENE && !"scene".equals(back) && !("image".equals(back) && !hasCustomWall)
-                    || c == Config.GLASS && !hasWall && !"aurora".equals(back)
+                    || c == Config.GLASS && !hasWall
                     || c == Config.TONE && !hasWall
                     || c == Config.WEATHER_UNIT && ("off".equals(cfg.get(Config.WEATHER)) || weatherPlaceSummary() == null)
                     || (c == Config.SAVER_LOOK || c == Config.SAVER_SHIFT) && "off".equals(cfg.get(Config.SAVER))
@@ -386,7 +377,6 @@ public final class Options extends Activity {
                     && !"image".equals(back)
                     && !(c == Config.DIM && "scene".equals(back))
                     && !"adaptive-tint".equals(back)
-                    && !(c == Config.DIM && "aurora".equals(back))
                     && !(c == Config.DIM && "video".equals(back))
                     || c == Config.SWITCH && "off".equals(cfg.get(Config.INPUTS))
                     || Config.IDLE_INPUT.equals(c.key) && ("home".equals(cfg.get(Config.WAKE_INPUT, "home")) || "off".equals(cfg.get(Config.INPUTS)))
@@ -403,6 +393,11 @@ public final class Options extends Activity {
         if (n < 2) return true;
         int i = Arrays.asList(c.values).indexOf(cfg.get(c));
         cfg.set(c.key, c.values[((i + by) % n + n) % n]);
+        if (c == Config.LANGUAGE) {
+            getIntent().putExtra(FOCUS, c.key); // back to this row afterwards
+            recreate();
+            return true;
+        }
         if (c == Config.BACKGROUND || c == Config.SCENE) cfg.followBackground();
         refresh();
         if (c == Config.LOCK && "on".equals(cfg.get(c))) {
@@ -505,7 +500,7 @@ public final class Options extends Activity {
         }
         final int gen = ++netGen;
         Sheet busy = busy(getString(R.string.weather_location), getString(R.string.weather_searching, q));
-        final String lang = Locale.getDefault().getLanguage();
+        final String lang = Ui.locale(this).getLanguage();
         try {
             net.execute(() -> {
                 List<Weather.Place> found = null;

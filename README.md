@@ -1,117 +1,83 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/hero-light.png">
-  <img src="docs/images/hero-light.png" alt="clearTV — A calm Liquid Glass home for Fire TV" width="100%">
-</picture>
+<img src="docs/images/hero.webp" alt="clearTV: a calm Liquid Glass home screen for Fire TV" width="100%">
 
 <br><br>
 
 <p>
-  <a href="https://github.com/IsentoxP/clearTV/releases/latest"><img src="https://img.shields.io/github/v/release/IsentoxP/clearTV?style=flat-square&label=Release&color=4e6b8a&labelColor=131b26" alt="Latest Release"></a>
-  <a href="https://github.com/IsentoxP/clearTV/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/IsentoxP/clearTV/build.yml?style=flat-square&label=CI%20Build&labelColor=131b26" alt="CI Build"></a>
-  <img src="https://img.shields.io/badge/Fire%20OS-7%E2%80%938%20%C2%B7%20No%20Root-3e5875?style=flat-square&labelColor=131b26" alt="Fire OS 7–8 · No Root">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-49627d?style=flat-square&labelColor=131b26" alt="GPL-3.0 License"></a>
+  <a href="https://github.com/IsentoxP/clearTV/releases/latest"><img src="https://img.shields.io/github/v/release/IsentoxP/clearTV?style=flat-square&label=Release&color=4e6b8a&labelColor=131b26" alt="Latest release"></a>
+  <a href="https://github.com/IsentoxP/clearTV/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/IsentoxP/clearTV/build.yml?style=flat-square&label=Build&labelColor=131b26" alt="Build"></a>
+  <img src="https://img.shields.io/badge/Fire%20OS-7%E2%80%938-3e5875?style=flat-square&labelColor=131b26" alt="Fire OS 7 and 8">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-49627d?style=flat-square&labelColor=131b26" alt="GPL-3.0 license"></a>
 </p>
 
+**Your apps, your inputs, a clock and the weather. Nothing else.**<br>
+No ads, no account, no tracking, no root. About 0.3 MB, and everything can be undone.
+
 <p>
+  <a href="#installation"><b>Install</b></a> &nbsp;·&nbsp;
   <a href="#features">Features</a> &nbsp;·&nbsp;
-  <a href="#installation">Installation</a> &nbsp;·&nbsp;
   <a href="#customization">Customization</a> &nbsp;·&nbsp;
-  <a href="#documentation">Documentation</a> &nbsp;·&nbsp;
-  <a href="#credits">Credits</a>
+  <a href="#documentation">Documentation</a>
 </p>
 
 <br>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/accents-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/accents-light.png">
-  <img src="docs/images/accents-light.png" alt="Daily Shifting Accents: Slate Blue, Petrol, Lavender, Terracotta" width="100%">
-</picture>
-
-<br><br>
-
-<img src="docs/images/demo.gif" alt="clearTV in motion: spring-physics dock, Liquid Glass focus lens, and 4-day glass weather forecast" width="880">
-<br>
-<sub><b>In motion</b> — critically damped spring dock, half-res CPU refraction lens, and 4-day Open-Meteo glass forecast</sub>
-
-<br><br>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/details-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/details-light.png">
-  <img src="docs/images/details-light.png" alt="On-TV Options drawer in Lavender and Calm Screensaver in Petrol" width="100%">
-</picture>
+<img src="docs/images/demo.gif" alt="Moving along the dock, then previewing pictures in Options" width="800">
 
 </div>
+
+## Pick a picture, the glass follows
+
+<img src="docs/images/scenes.webp" alt="Nine of the built-in pictures: Horizon, Prism, Paper, Capsules, Waves, Fan, Ribbon, Northern lights, Rings" width="100%">
+
+Dock, clock and focus lens bend the picture behind them, and the app tiles are clear glass as well, so it shows through them. Let the picture change by time of day or get a new one daily, use your own photos, or go pure black for OLED.
+
+<br>
+
+<img src="docs/images/details.webp" alt="The weather window with an hourly curve and four days, and the screensaver with a glass clock" width="100%">
 
 ---
 
 ## Features
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
+| | |
+|---|---|
+| **Liquid Glass** | Frosted, refracting panes, lens and clock, computed on the CPU because Fire OS 8 offers apps no GPU blur |
+| **13 built-in pictures** | With a full-screen live preview. All of them are painted on the TV itself, so the whole app is about 0.3 MB |
+| **One look for all apps** | Optional white logos on tiles of clear glass, or the original artwork and icon packs |
+| **Clock where you like it** | Above the apps, top left or centered |
+| **Weather** | Hourly curve, four days, sunrise and sunset from [Open-Meteo](https://open-meteo.com), in °C or °F. Off until you choose a city |
+| **Screensaver** | Glass clock, date and weather; pure black and burn-in protection for OLED |
+| **Evening mode** | A warm, dim veil from 21:30 |
+| **Inputs** | HDMI and Live TV right on the home screen |
+| **HOME button** | Opens clearTV instead of Amazon's home. The guard behind it is a separate process of about 10 MB that never reads screen content |
 
-### 🪟 Liquid Glass & Visuals
+The optional **full setup** also quiets the system underneath:
 
-- **CPU-rendered Liquid Glass** — Frosted glass dock, menus, and 12h/24h clock with specular refraction and rim highlights, computed on the CPU because Android 11 / Fire OS 8 has no GPU `RenderEffect`.
-- **“Nebula in the accent” & Built-in Scenes** — Soft layered waves automatically tinted to the current accent color, plus *Dune*, *Midnight silk*, *Slate* (generated by time of day), more scenes, and custom photos. A full-screen live preview shows each one before you pick it.
-- **OLED Mode** — A pure `#000000` background where only a fine glass edge remains of the panels, for the home screen, the screensaver, or both.
-- **Accent That Matches the Background** — Pick another scene or photo and the app tiles and focus lens take on its color.
-- **Daily Accent Color** — Automatically rotates through curated, calm accent tones each day for the focus lens, backdrop, and app tiles.
-- **Unified App Logos** — Optionally renders app icons as clean white silhouettes on accent-tinted tiles so the dock stays visually cohesive.
-- **Evening Mode & Greeting** — After 21:30, a subtle warm dim veil settles over the screen; a minimal time-of-day greeting sits above the date.
-
-    </td>
-    <td width="50%" valign="top">
-
-### 📺 Everyday TV Experience
-
-- **Account-free Weather** — Powered by [Open-Meteo](https://open-meteo.com) with crisp icons right beneath the clock. Search your city directly on the TV (**Options › Weather location**) and press **OK** on the weather line for a 4-day forecast, in °C or °F. Completely off until you set a location.
-- **Calm Screensaver** — Clean clock, date, and weather centered on the wallpaper (or on pure black) after 3, 5, or 10 minutes of inactivity. Optional burn-in protection moves it a little every minute.
-- **HDMI Inputs & Extras** — Switch HDMI inputs and Live TV directly from the home screen; optional Art Mode gallery, Library banner, and ADW/Nova icon packs.
-- **Spring-Physics Navigation** — Dock and Options list glide with critically damped springs instead of snapping; **0 frames rendered** while idle.
-
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-
-### 🏠 Control & Reliability
-
-- **Instant HOME Remapping** — An isolated ~9 MB accessibility guard (`:guard`) intercepts the HOME button without reading screen content, bypasses Fire OS’s 5-second lockout, and survives low-memory kills during HDMI or heavy video playback with an instant cached cold-start.
-- **Silent Daily Watchdog** — Checks once a day whether Amazon re-enabled any disabled packages and whether the DNS filter is active. The shield icon in the top-right stays green while everything is intact.
-- **Keep ADB Alive Across Reboots** — Optionally re-enables network ADB after boot on Fire OS 8 devices that reset it (requires a one-time manual `adb` permission grant).
-
-    </td>
-    <td width="50%" valign="top">
-
-### 🛡️ Privacy & System Hygiene
-
-- **Gentle Debloat** — Disables Amazon’s ad, tracking, telemetry, and remote-config packages via `pm disable-user`, and throttles protected background daemons via `appops`. Nothing is uninstalled; your own streaming apps stay untouched.
-- **On-Device DNS Filter** — `personalDNSfilter` blocks ad, telemetry, Alexa (optional), and OTA update servers directly on the TV — including a local tunnel blackhole for Prime Video’s telemetry endpoint so blocked retries cannot trigger an ~85% idle CPU loop. Works on any network without touching your router.
-- **Privacy Lockdown** — Disables the advertising ID, ad personalization, and usage diagnostics.
-- **Backup & Restore** — Export and restore your launcher config, wallpapers, and disabled package list in one command.
-
-    </td>
-  </tr>
-</table>
+| | |
+|---|---|
+| **Debloat** | Switches off Amazon's ad, tracking and telemetry packages. Nothing is uninstalled, your streaming apps stay untouched |
+| **On-device DNS filter** | `personalDNSfilter` blocks ad, telemetry and update servers on the TV itself, in any network |
+| **Privacy lockdown** | Turns off the advertising ID, ad personalization and usage diagnostics |
+| **Daily check** | The shield on the home screen stays green while all of this is still in place |
+| **Backup and restore** | Settings, wallpapers and package list in one command |
 
 > [!TIP]
-> **Everything is 100% reversible:** Restore the entire system with `./scripts/restore.sh`, revert only the home screen with `./launcher/install.sh --undo`, or re-enable any single package with `adb shell pm enable --user 0 <package>`.
+> **Everything can be undone:** `./scripts/restore.sh` for the whole system, `./launcher/install.sh --undo` for the home screen only, or `adb shell pm enable --user 0 <package>` for a single package.
 
----
+<details>
+<summary><b>How Liquid Glass runs at about 9 ms per frame on Android 11</b></summary>
 
-### How Liquid Glass Runs at ~9 ms on Android 11
+<br>
 
-Android only introduced GPU `RenderEffect` and `RuntimeShader` in Android 12 (API 31), while Fire OS 8 is based on Android 11 (API 30). To achieve frosted glass with edge refraction on modest TV hardware without dropping frames:
+Android got `RenderEffect` in version 12 and `RuntimeShader` in 13; Fire OS 8 is Android 11. So clearTV does the math itself:
 
-- **Static glass panes** (dock container, options drawer, glass clock) precompute blur, rim lighting, and pre-rendered drop shadows off the UI thread — and persist tinted wallpapers, glass source maps, and monochrome app logos in disk cache for instant Frame-1 cold starts.
-- **The moving focus lens** computes refraction at half resolution with lookup tables and composites over hardware-layered tiles (`~1.3 ms` UI draw, `~9.0 ms` total frame time at 1080p on Fire OS 8).
-- **Zero idle cost:** Once animations settle, clearTV renders **0 frames/sec** until you press a key or the clock minute ticks. Meanwhile, Amazon’s protected home app sits at `oom_adj=600` (`Home`) and is automatically evicted by Android’s low-memory killer whenever foreground apps need RAM.
+- **Still panes** (dock, options, clock) are computed once, off the UI thread. Finished wallpapers, glass sources and logos are cached on disk, so the first frame after a cold start is complete.
+- **The moving lens** is refracted at half resolution with lookup tables: about 1.3 ms of UI drawing, 9.5 ms per frame in total at 1080p.
+- **Idle costs nothing:** once an animation has settled, no frames are drawn until you press a key or the minute changes.
+
+</details>
 
 ---
 
@@ -187,11 +153,11 @@ The launcher alone also installs on Android TV and Google TV from Android 9: `./
 
 ### Directly on the TV
 
-Open **Options** (top-right pill) to adjust glass effect, accent color, built-in scene, app logo style, tile size, layout, clock, greeting, weather & city search, screensaver, evening mode, inputs, and child lock with your remote.
+Open **Options** (top-right pill) with your remote: glass, accent color, picture, logos, tile size, layout, clock, weather, screensaver, language, inputs, child lock and more. All of them are listed in [launcher/README.md](launcher/README.md#options).
 
 | Remote Button | Action |
 |---|---|
-| **OK** | Launch app, switch HDMI input, or open the 4-day forecast when on the weather row |
+| **OK** | Launch app, switch HDMI input, or open the forecast when on the weather row |
 | **Hold OK** / **☰ Menu** | Move, rename, pick icon, hide tile, or open Android App Info |
 | **Up** | Jump to weather row, then Options, Settings, and Protection status |
 | **Back** | Jump straight back to the first tile |
@@ -299,7 +265,7 @@ Run `./scripts/verify.sh` first — every `FAIL` line points straight to the cau
 
 ## Credits
 
-clearTV builds on the no-root Fire TV debloat, DNS filtering, and launcher architecture pioneered by **[dumbTV](https://github.com/humblemuzzu/dumbtv)** (MIT; original copyright notice preserved in [NOTICE](NOTICE)). On top of that foundation, clearTV reimagines the launcher with a CPU-rendered Liquid Glass interface, spring-physics navigation, accent-tinted monochrome app logos, daily rotating accents and scenes, Open-Meteo weather with on-TV city search and a 4-day forecast, a calm screensaver, evening mode, automatic post-boot ADB recovery, a daily watchdog, and local backup/restore tooling.
+clearTV builds on the no-root Fire TV debloat, DNS filtering, and launcher architecture pioneered by **[dumbTV](https://github.com/humblemuzzu/dumbtv)** (MIT; original copyright notice preserved in [NOTICE](NOTICE)). On top of that foundation, clearTV has its own launcher with CPU-rendered glass, painted pictures, weather and a screensaver, plus a daily check, backups and guided setup.
 
 Using your Fire TV alongside a multi-monitor Windows PC? See **[AutoTVSwitch](https://github.com/IsentoxP/AutoTVSwitch)** — a companion Windows tray app that automatically switches between your desktop monitors and TV when you pick the PC’s HDMI input.
 

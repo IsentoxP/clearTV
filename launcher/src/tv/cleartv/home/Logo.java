@@ -193,11 +193,15 @@ final class Logo {
 
     /** How far from the background a part of the logo must be somewhere, see {@link #joined}. */
     private static final float STRONG = 120;
+    /** Differs so little that it is a logo's soft edge or no logo at all: kept only this close to one. */
+    private static final float WEAK = 60;
+    private static final int SOFT = 3;
 
     /**
      * Only what is joined to a clear part of the logo counts: a soft glow that differs a little
      * from the edges everywhere (Joyn's light along the bottom) falls away, while the logo's own
-     * soft edges stay, as they touch its clear parts.
+     * soft edges stay, as they touch its clear parts. The faint
+     * remains of a background that is no plain gradient (Stremio) end {@link #SOFT} pixels from it.
      */
     private static void joined(int[] out, float[] diff, int w, int h) {
         boolean[] keep = new boolean[out.length];
@@ -215,10 +219,18 @@ final class Logo {
                 int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), ny = y + (k == 2 ? 1 : k == 3 ? -1 : 0);
                 if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
                 int j = ny * w + nx;
-                if (!keep[j] && out[j] > 0) {
+                if (!keep[j] && out[j] > 0 && diff[j] >= WEAK) {
                     keep[j] = true;
                     stack[sp++] = j;
                 }
+            }
+        }
+        for (int pass = 0; pass < SOFT; pass++) {
+            boolean[] was = keep.clone();
+            for (int i = 0; i < out.length; i++) {
+                if (was[i] || out[i] == 0) continue;
+                int x = i % w;
+                keep[i] = x > 0 && was[i - 1] || x < w - 1 && was[i + 1] || i >= w && was[i - w] || i + w < out.length && was[i + w];
             }
         }
         for (int i = 0; i < out.length; i++) if (!keep[i]) out[i] = 0;

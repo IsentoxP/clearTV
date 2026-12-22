@@ -89,7 +89,7 @@ final class Catalog {
         }
     }
 
-    private static final int MONO_CACHE_VER = 2;
+    private static final int MONO_CACHE_VER = 3;
 
     /**
      * Loads a banner, plus an icon for Afterglow or when there is no banner. A {@code replacement}

@@ -167,6 +167,11 @@ public final class Input extends Activity {
     }
 
     @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Ui.speak(base));
+    }
+
+    @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         id = getIntent().getStringExtra(EXTRA_ID);

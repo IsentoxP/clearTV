@@ -1,5 +1,6 @@
 package tv.cleartv.home;
 
+import android.content.Context;
 import android.app.Activity;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -79,6 +80,11 @@ public final class IconPicker extends Activity {
     private TextView status;
     private GridView grid;
     private BaseAdapter adapter;
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Ui.speak(base));
+    }
 
     @Override
     protected void onCreate(Bundle state) {

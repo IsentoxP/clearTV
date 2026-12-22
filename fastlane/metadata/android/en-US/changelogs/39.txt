@@ -1,0 +1,8 @@
+* New layout: clock on the left above your apps, weather on the right. Options > Clock position brings the centered clock back
+* 12 new pictures made for the glass, painted on the TV itself; the app shrinks to 0.3 MB
+* Clearer glass that bends more; logo tiles are glass too
+* Older pictures, plain gradients and Aurora are gone
+* A new picture daily, if you like
+* Weather: hourly curve, sunrise, sunset
+* Screensaver clock cut from glass
+* Language: English or German

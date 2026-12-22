@@ -17,7 +17,7 @@ fi
 PKG=tv.cleartv.home
 
 step "plan"
-note "install clearTV home: open source, about 1 MB, no ad ID, internet only for the weather and update checks you start"
+note "install clearTV home: open source, about 0.3 MB, no ad ID, internet only for the weather and update checks you start"
 note "the APK comes with this repository (launcher/prebuilt/cleartv-home.apk)"
 note "take over HOME: accessibility service + alarm min_futurity=0"
 note "Amazon's launcher stays installed: hold HOME for Fire OS's menu, or Options > Open Amazon's home screen"

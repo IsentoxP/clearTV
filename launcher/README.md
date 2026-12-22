@@ -3,7 +3,7 @@
 A calm Fire TV home screen inspired by iOS “Liquid Glass”: your apps, HDMI inputs,
 a large glass clock, and the weather — nothing else.
 
-- **Around 1 MB.** Pure Java with standard Android Views and zero third-party libraries.
+- **Around 0.3 MB.** Pure Java with standard Android Views and zero third-party libraries.
   The frosted glass and refraction are computed on the CPU (`Glass.java`) because Android 11
   does not expose GPU `RenderEffect` to apps.
 - **Network access only for weather and update checks you start.** Weather needs a location first
@@ -35,7 +35,7 @@ To return to the TV’s own home screen: `./launcher/install.sh --undo`.
 
 | Remote | Action |
 |---|---|
-| OK | Launch app, switch input, or open the 4-day forecast on the weather row |
+| OK | Launch app, switch input, or open the forecast (next hours, four days, sunrise and sunset) on the weather row |
 | Hold OK or ☰ Menu | Move, Rename, Icon (with an icon pack), Hide, App info |
 | While moving | ◀ ▶ moves the tile, ▲ ▼ moves rows in Grid mode, any other key drops it |
 | Up | Weather row, then Options, Settings, and Protection status |
@@ -57,25 +57,25 @@ attention. Once a week, the launcher exports `home-export.conf` as a local backu
 | | Tile size, Layout, Home position | Small/**Medium**/Large, **Rows**/Grid, Top/**Bottom** |
 | | App names | **On focus**, Always, Never |
 | | App tile style | **Original**, Afterglow (label inside tile, brand tint) |
-| | App logos | **Original**, Accent colour (white silhouette on accent tile) |
+| | App logos | **Original**, Accent color (white silhouette on a tile of clear glass) |
 | | Chip style | Text, **Icons** |
 | | Clock, Greeting, Weather, Weather location, Temperature | **System**/24-hour/12-hour (all in frosted glass); Greeting and Weather **Shown**; on-TV city search via Open-Meteo; Temperature **System**/Celsius/Fahrenheit |
-| | Screensaver | **Off**, 3, 5, 10 min: large clock, date, and weather centered on screen |
+| | Clock position | **Above the apps** (weather on the right), Top left, Center; with Home position Bottom and rows |
+| | Screensaver | **Off**, 3, 5, 10 min: large glass clock, date, and weather centered on screen |
 | | Screensaver background | **Home background**, Black (OLED) |
 | | Screensaver burn-in protection | **Off**, On: clock and text move a little every minute |
 | | Evening mode | **On**: subtle warm dim veil from 21:30 to 06:30 |
 | | Memory meter | **Hidden** |
-| Background | Background | **Built-in picture**, Black (OLED), Graphite, Midnight, Image file, Adaptive solid, Adaptive wallpaper tint, Aurora, Video file |
-| | Picture | **Nebula**, Ocean, Sunset, Forest, Graphite, Slate, Nebula in the accent, Dune, Midnight silk, By time of day; **OK** opens a full-screen preview |
-| | Colours, Image dim, Wallpaper rotation | **Calm**/Vivid; dim control for image/scene/video/aurora modes; rotation and “Next wallpaper” for custom photos |
+| Background | Background | **Built-in picture**, Black (OLED), Image file, Adaptive solid, Adaptive wallpaper tint, Video file |
+| | Picture | **Horizon**, Dawn, Waves, Paper, Fan, Ribbon, Prism, Capsules, Eclipse, Rings, Northern lights, Misty mountains, Dune, By time of day, A new one daily; **OK** opens a full-screen preview |
+| | Colors, Image dim, Wallpaper rotation | **Calm**/Vivid; dim control for image/scene/video modes; rotation and “Next wallpaper” for custom photos |
 | Apps | App order, All apps section, Icon pack, Library banner, Art mode | |
 | Inputs | Inputs row, Open inputs with, Show on startup, Switch to startup input after | |
-| More | Child lock, Reset order/names/hidden tiles, Export settings for adb pull, Check for updates, Open Amazon’s (or the TV’s own) home screen | |
+| More | Language (**System**/English/Deutsch), Child lock, Reset order/names/hidden tiles, Export settings for adb pull, Check for updates, Open Amazon’s (or the TV’s own) home screen | |
 
-**Slate** is generated procedurally on the TV with brightness adapting to time of day in the current accent hue.
-**Dune** and **Midnight silk** are drawn on the TV too (`Scenes`) and add nothing to the APK.
+All pictures are painted on the TV (`Skies`, `Motifs`, `Forms`, `Scenes`), once per picture, and cached on disk. They are dark, with a few long bright edges, because that is where the refraction shows.
+**A new one daily** goes through all of the pictures, changing at 04:00.
 **Black (OLED)** is pure `#000000`: panels are black as well, with only a thin edge of light, so those pixels stay off.
-**Nebula in the accent** shifts the Nebula scene’s violet/pink hues onto the active accent ± 35° (`Nebula`), cached per accent.
 
 **Open inputs with:** *Automatic* delegates to the TV’s input app if exactly one non-Amazon app handles the input, otherwise opens clearTV’s own `TvView` screen (`Input`: video, brief label, “No signal”). *The TV’s app* and *clearTV home* force either behavior.
 
@@ -98,7 +98,7 @@ An identical `home.conf` is not imported twice; add a unique key (such as `resto
 
 ```ini
 accent=daily
-scene=nebel-akzent
+scene=wellen
 logos=accent
 screensaver=5
 weather.lat=51.51          # set by scripts/weather.sh, never committed
@@ -150,11 +150,11 @@ Logs: `adb logcat -s cleartv`.
 | `Options.java`, `ListScroll.java`, `Sheet.java` | Options drawer, spring-gliding list, glass dialogs |
 | `Glass.java`, `GlassPanel.java`, `GlassText.java` | CPU glass refraction, focus lens panels, glass clock |
 | `DockScroll.java`, `Glide.java` | Gliding app dock (critically damped spring) |
-| `Walls.java`, `Slate.java`, `Scenes.java`, `Nebula.java` | Background loader, procedural Slate, Dune and Midnight silk, accent-tinted Nebula |
+| `Walls.java`, `Scenes.java`, `Skies.java`, `Motifs.java`, `Forms.java`, `Pixels.java` | Background loader, painted pictures |
 | `SceneTile.java` | A picture in the preview strip |
-| `Aurora.java`, `AuroraPalette.java`, `Backdrop.java`, `FocusColor.java` | Aurora backdrop, video wallpaper, adaptive tint |
-| `Logo.java` | Logo plates and monochrome white masks for accent-tinted app logos |
-| `Weather.java`, `WeatherView.java`, `Forecast.java` | Weather row, icons, 4-day forecast dialog |
+| `Backdrop.java`, `FocusColor.java` | Video wallpaper, adaptive tint |
+| `Logo.java` | Logo plates and monochrome white masks for app logos on glass |
+| `Weather.java`, `WeatherView.java`, `Forecast.java`, `Hours.java` | Weather row, icons, forecast window with hourly curve |
 | `Saver.java`, `Meter.java` | Built-in screensaver, memory meter |
 | `Input.java` | Built-in HDMI input viewer (`TvView`) |
 | `IconPack.java`, `IconPicker.java`, `IconMatch.java` | ADW/Nova icon pack loader and picker |

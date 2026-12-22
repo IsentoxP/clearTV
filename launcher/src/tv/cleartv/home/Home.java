@@ -84,7 +84,7 @@ public final class Home extends Activity {
     private final Runnable idle = this::idleInput;
     private final Runnable saverOn = this::showSaver;
     private Saver saver;
-    /** The black screensaver covers everything: aurora and video behind it stand still. */
+    /** The black screensaver covers everything: a video behind it stands still. */
     private boolean saverRests;
     private final Runnable saverRest = this::restBehindSaver;
     private View scrollView;
@@ -97,7 +97,6 @@ public final class Home extends Activity {
     private FrameLayout root;
     private LinearLayout column;
     private ImageView wall;
-    private Aurora aurora;
     private Backdrop backdrop;
     private View shade;
     private View tint;
@@ -149,13 +148,14 @@ public final class Home extends Activity {
         }
     }
     private int rootColor = 1, tintColor = 1, shadeColor = 1;
-    private long auroraGlassAt;
     private String backgroundMode;
     private ValueAnimator colorAnimation;
     private int displayedColor, targetColor;
     private boolean tintWallpaper;
     /** Options › Icon pack and the picked icons as the tiles' art was last loaded for. UI thread. */
     private String artState = "";
+    /** Options › Language as this screen was built in. */
+    private String language;
     /** Icon packs read so far by package, null for one that would not load; io thread only. */
     private final Map<String, IconPack> packs = new HashMap<>();
     /** The installed icon packs, package -> name, read on io; UI thread. */
@@ -288,8 +288,11 @@ public final class Home extends Activity {
             title.setPadding(edge, dp(named ? 16 : 12), edge, dp(named ? 8 : 0));
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) panel.getLayoutParams();
             int width = gridMode ? MATCH : WRAP;
-            if (lp.width != width) {
+            // The docks share the edge the clock stands on.
+            int gravity = "center".equals(clockPlace()) ? Gravity.CENTER_HORIZONTAL : Gravity.START;
+            if (lp.width != width || lp.gravity != gravity) {
                 lp.width = width;
+                lp.gravity = gravity;
                 panel.setLayoutParams(lp);
             }
             panel.style(cfg.accent(), glassy());
@@ -303,10 +306,16 @@ public final class Home extends Activity {
     }
 
     @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Ui.speak(base));
+    }
+
+    @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         Future<List<Item>> catalog = io.submit(() -> Catalog.apps(this));
         cfg = Config.get(this);
+        language = cfg.get(Config.LANGUAGE);
         Future<Map<String, Long>> times = recentFor(Catalog.APPS) == null ? null
                 : io.submit(() -> Recent.times(this));
         tv = (TvInputManager) getSystemService(Context.TV_INPUT_SERVICE);
@@ -390,8 +399,6 @@ public final class Home extends Activity {
 
     /** Starts loading the wallpaper + glass cache in parallel with Catalog.apps() during onCreate(). */
     private void preloadWall() {
-        String mode = cfg.get(Config.BACKGROUND);
-        if ("aurora".equals(mode)) return;
         Walls walls = new Walls(cfg);
         String key = walls.key, bent = walls.glassKey();
         if (key == null || bent == null) return;
@@ -534,6 +541,7 @@ public final class Home extends Activity {
         current = this;
         if (lastWokeAt != 0 && SystemClock.elapsedRealtime() - lastWokeAt < WAKE_WINDOW_MS) fadePending = true;
         fadeIn();
+        if (!language.equals(cfg.get(Config.LANGUAGE))) ui.post(this::recreate);
         if (!wakeInput()) scheduleIdle();
     }
 
@@ -611,7 +619,6 @@ public final class Home extends Activity {
 
     private void restBehindSaver() {
         saverRests = true;
-        aurora.stop();
         backdrop.pause();
     }
 
@@ -620,6 +627,7 @@ public final class Home extends Activity {
         saverText();
         boolean black = "black".equals(cfg.get(Config.SAVER_LOOK));
         saver.black(black);
+        saver.clock.setGlass(glassy() && !black);
         scrollView.animate().cancel();
         scrollView.setAlpha(0f); // keeps the focus where it was, draws nothing
         hero.stop(); // its slow zoom would go on drawing unseen
@@ -641,7 +649,6 @@ public final class Home extends Activity {
             hero.start();
             if (rested) background();
         }
-        if (aurora != null && aurora.getVisibility() == View.VISIBLE) auroraGlassAt = 0;
     }
 
     private void saverText() {
@@ -712,7 +719,6 @@ public final class Home extends Activity {
         saverKey = -1;
         hideSaver();
         hero.stop();
-        aurora.stop();
         backdrop.pause();
         stopColorAnimation();
         targetColor = 0;
@@ -917,18 +923,6 @@ public final class Home extends Activity {
         wall = new ImageView(this);
         wall.setScaleType(ImageView.ScaleType.CENTER_CROP);
         root.addView(wall, new FrameLayout.LayoutParams(MATCH, MATCH));
-        aurora = new Aurora(this);
-        // The light drifts slowly: the glass over it keeps up with ten pictures a second.
-        aurora.onFrame(frame -> {
-            long now = SystemClock.uptimeMillis();
-            if (!glassy() || saver.showing() || now - auroraGlassAt < 100) return;
-            auroraGlassAt = now;
-            glassKey = null;
-            Glass.set(Glass.Source.soft(frame, aurora.getWidth(), aurora.getHeight(),
-                    Integer.parseInt(cfg.get(Config.DIM))), "aurora");
-        });
-        aurora.setVisibility(View.GONE);
-        root.addView(aurora, new FrameLayout.LayoutParams(MATCH, MATCH));
         backdrop = new Backdrop(this);
         backdrop.setVisibility(View.GONE);
         root.addView(backdrop, new FrameLayout.LayoutParams(MATCH, MATCH));
@@ -1246,12 +1240,23 @@ public final class Home extends Activity {
         return cfg.glassy();
     }
 
+    /** The large clock needs the room above the docks at the bottom. */
+    private boolean largeClock() {
+        return atBottom() && "rows".equals(cfg.get(Config.LAYOUT)) && !"on".equals(cfg.get(Config.ALL_APPS));
+    }
+
+    /** Where the large clock stands ({@link Config#PLACE}); the small one has no choice. */
+    private String clockPlace() {
+        return largeClock() ? cfg.get(Config.PLACE) : "center";
+    }
+
     /**
-     * With the docks at the bottom the upper half belongs to the clock: large and centred, the
-     * date above it. Otherwise it stays small in its corner.
+     * With the docks at the bottom the space above them belongs to the clock: large, the date
+     * above it, where Options › Clock position puts it. Otherwise it stays small in its corner.
      */
     private void headLook() {
-        boolean large = atBottom() && "rows".equals(cfg.get(Config.LAYOUT)) && !"on".equals(cfg.get(Config.ALL_APPS));
+        boolean large = largeClock();
+        boolean centred = large && "center".equals(clockPlace()), low = large && "low".equals(clockPlace());
         clock.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, large ? 128 : 50);
         // Large: a quiet line of spaced capitals above the glass clock, like a watch face.
         date.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
@@ -1264,8 +1269,9 @@ public final class Home extends Activity {
         greet.setLetterSpacing(large ? 0.16f : 0f);
         greet.setTextColor(large ? 0xA6FFFFFF : 0xB3FFFFFF);
         greet.setPadding(dp(large ? 0 : 2), 0, 0, dp(large ? 2 : 4));
-        when.setGravity(large ? Gravity.CENTER_HORIZONTAL : Gravity.START);
+        when.setGravity(centred ? Gravity.CENTER_HORIZONTAL : Gravity.START);
         when.removeAllViews();
+        head.removeView(weather);
         when.addView(greet, new LinearLayout.LayoutParams(WRAP, WRAP));
         when.addView(large ? date : clock, new LinearLayout.LayoutParams(WRAP, WRAP));
         when.addView(large ? clock : date, new LinearLayout.LayoutParams(WRAP, WRAP));
@@ -1273,27 +1279,41 @@ public final class Home extends Activity {
         // the line keeps padding for its focus ring; pull it back so the text stays aligned
         weatherLp.topMargin = dp(large ? 2 : 10) - weather.padV();
         weatherLp.bottomMargin = -weather.padV();
-        if (!large) weatherLp.leftMargin = -weather.padH();
-        when.addView(weather, weatherLp);
+        if (!centred) weatherLp.leftMargin = -weather.padH();
+        if (low) {
+            // Time on the left, weather on the right, both standing on the dock.
+            FrameLayout.LayoutParams end = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM | Gravity.END);
+            end.rightMargin = -weather.padH();
+            end.bottomMargin = dp(18) - weather.padV();
+            head.addView(weather, end);
+        } else {
+            when.addView(weather, weatherLp);
+        }
         weather.look(large);
         when.addView(meter, new LinearLayout.LayoutParams(WRAP, WRAP));
         date.setPadding(dp(large ? 0 : 2), dp(large ? 0 : 8), 0, dp(large ? 4 : 0));
         ((LinearLayout.LayoutParams) meter.getLayoutParams()).topMargin = dp(12);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(WRAP, WRAP,
-                Gravity.TOP | (large ? Gravity.CENTER_HORIZONTAL : Gravity.START));
+                (low ? Gravity.BOTTOM : Gravity.TOP) | (centred ? Gravity.CENTER_HORIZONTAL : Gravity.START));
         // The greeting takes the room above the date instead of pushing the rows off the screen.
         boolean greeting = "on".equals(cfg.get(Config.GREETING));
-        lp.topMargin = large && !greeting ? dp(24) : 0;
+        lp.topMargin = centred && !greeting ? dp(24) : 0;
         when.setLayoutParams(lp);
         // The watch's hint: under the chips while the clock sits small on the left; next to the
         // chips on the left while the big clock fills the middle, so it never covers the time.
         FrameLayout.LayoutParams hintLp = (FrameLayout.LayoutParams) hint.getLayoutParams();
-        hintLp.gravity = Gravity.TOP | (large ? Gravity.START : Gravity.END);
-        hintLp.topMargin = dp(large ? 20 : 66);
-        hintText.setMaxWidth(dp(large ? 240 : 420));
+        hintLp.gravity = Gravity.TOP | (centred ? Gravity.START : Gravity.END);
+        hintLp.topMargin = dp(centred ? 20 : 66);
+        hintText.setMaxWidth(dp(centred ? 240 : 420));
         hint.setLayoutParams(hintLp);
         // Equal sides, or the centred clock would not be.
-        head.setPadding(dp(large ? 40 : 56), 0, dp(40), dp(12));
+        head.setPadding(dp(large ? 40 : 56), 0, dp(40), dp(low ? 0 : 12));
+        // Low: the head takes the stretch down to the docks itself, instead of the spacer.
+        LinearLayout.LayoutParams headLp = (LinearLayout.LayoutParams) head.getLayoutParams();
+        headLp.height = low ? 0 : WRAP;
+        headLp.weight = low ? 1f : 0f;
+        head.setLayoutParams(headLp);
+        spacer.setVisibility(atBottom() && !low ? View.VISIBLE : View.GONE);
     }
 
     private boolean iconChips() {
@@ -1340,7 +1360,6 @@ public final class Home extends Activity {
         meter.setVisibility("on".equals(cfg.get(Config.MEMORY)) ? View.VISIBLE : View.GONE);
         meter.setAccent(accent);
         hero.setAccent(accent);
-        spacer.setVisibility(atBottom() ? View.VISIBLE : View.GONE);
         boolean named = "on".equals(cfg.get(Config.ALL_APPS)) || "grid".equals(cfg.get(Config.LAYOUT));
         apps.look(named, getString("on".equals(cfg.get(Config.ALL_APPS)) ? R.string.row_pinned_apps : R.string.row_apps));
         allApps.look(named, null);
@@ -1609,8 +1628,7 @@ public final class Home extends Activity {
 
     private void focusBackground(Item it) {
         String mode = cfg.get(Config.BACKGROUND);
-        boolean glow = "aurora".equals(mode);
-        if (!resumed || !"adaptive".equals(mode) && !"adaptive-tint".equals(mode) && !glow) return;
+        if (!resumed || !"adaptive".equals(mode) && !"adaptive-tint".equals(mode)) return;
         if ("adaptive-tint".equals(mode) && !tintWallpaper) return;
         if (it != null && it.info != null && it.backgroundColor == 0 && !it.colorRequested
                 && (it.banner != null || it.icon != null)) {
@@ -1622,11 +1640,6 @@ public final class Home extends Activity {
                     if (focusedItem() == it) focusBackground(it);
                 });
             });
-        }
-        if (glow) {
-            // FALLBACK is a neutral grey: the night palette, same as no colour yet
-            aurora.seed(it == null || it.backgroundColor == FocusColor.FALLBACK ? 0 : it.backgroundColor);
-            return;
         }
         int color = it == null || it.backgroundColor == 0 ? FocusColor.FALLBACK : it.backgroundColor;
         if ("adaptive-tint".equals(mode)) color = FocusColor.tint(color);
@@ -1762,6 +1775,7 @@ public final class Home extends Activity {
     }
 
     private void tick() {
+        Locale locale = Ui.locale(this);
         String mode = cfg.get(Config.CLOCK);
         boolean h24 = "24h".equals(mode) || "auto".equals(mode) && DateFormat.is24HourFormat(this);
         Date now = new Date();
@@ -1774,7 +1788,6 @@ public final class Home extends Activity {
             s.setSpan(new RelativeSizeSpan(0.36f), time.length(), s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             clock.setText(s);
         }
-        Locale locale = Locale.getDefault();
         CharSequence day = DateFormat.format(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), now);
         if (!day.toString().contentEquals(date.getText())) date.setText(day);
         greeting(now);
@@ -1789,7 +1802,7 @@ public final class Home extends Activity {
             apply(); // accent "Changing" at 04:00; apply() ends with background()
             return;
         }
-        // hourly and time-of-day rotations (and Slate's brightness) change while the screen
+        // hourly and time-of-day rotations change while the screen
         // stays open; a no-op otherwise, so the idle screen draws nothing between them
         background();
     }
@@ -1943,16 +1956,7 @@ public final class Home extends Activity {
             setTintColor(Color.TRANSPARENT);
             setRootColor(cfg.background());
         }
-        boolean glow = "aurora".equals(mode);
         Glass.black("black".equals(mode));
-        if (glow) {
-            aurora.setVisibility(View.VISIBLE);
-            if (resumed && !saverRests) aurora.start();
-            focusBackground(focusedItem());
-        } else if (aurora.getVisibility() != View.GONE) {
-            aurora.setVisibility(View.GONE);
-            aurora.release();
-        }
         File video = "video".equals(mode) ? cfg.video() : null;
         if (video != null) {
             backdrop.setVisibility(View.VISIBLE);
@@ -1962,15 +1966,8 @@ public final class Home extends Activity {
             backdrop.setVisibility(View.GONE);
         }
         int dim = Integer.parseInt(cfg.get(Config.DIM));
-        boolean shaded = walls.key != null || glow || video != null;
+        boolean shaded = walls.key != null || video != null;
         setShadeColor(shaded ? Color.argb(dim * 255 / 100, 0, 0, 0) : Color.TRANSPARENT);
-        if (glow) {
-            wallKey = null;
-            wall.setImageDrawable(null);
-            glassKey = null;
-            glassLoading = false;
-            return; // the glass takes its source from each Aurora frame
-        }
         String key = walls.key, bent = walls.glassKey();
         if (bent == null) {
             glassKey = null;
@@ -2097,7 +2094,7 @@ public final class Home extends Activity {
             }
             m.append('\n').append(getString(Adb.on(this) ? R.string.shield_adb_on : R.string.shield_adb_off));
             m.append('\n').append(getString(R.string.shield_checked,
-                    DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEdMMMHHmm"), s.at)));
+                    DateFormat.format(DateFormat.getBestDateTimePattern(Ui.locale(this), "EEEdMMMHHmm"), s.at)));
         } else {
             m.append('\n').append(getString(R.string.shield_never));
         }

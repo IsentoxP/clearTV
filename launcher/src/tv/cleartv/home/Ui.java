@@ -2,6 +2,7 @@ package tv.cleartv.home;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -12,6 +13,8 @@ import android.util.Log;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.TextView;
+
+import java.util.Locale;
 
 final class Ui {
     static final int TEXT = 0xFFF2F2F3;
@@ -39,6 +42,35 @@ final class Ui {
         } catch (RuntimeException e) {
             Log.w("cleartv", "bundled font", e);
         }
+    }
+
+    /** The system's language, before {@link #speak} changed the default. */
+    private static Locale system;
+
+    /**
+     * Options › Language: a screen's context in the language chosen, for attachBaseContext. The
+     * country stays the TV's, it decides over °C or °F and the order of a date.
+     */
+    static Context speak(Context base) {
+        if (system == null) system = Locale.getDefault();
+        String want = Config.get(base).get(Config.LANGUAGE);
+        Locale l = "auto".equals(want) ? system : new Locale(want, system.getCountry());
+        if (!l.equals(Locale.getDefault())) Locale.setDefault(l);
+        if ("auto".equals(want)) return base;
+        Configuration conf = new Configuration();
+        conf.setLocale(l);
+        return base.createConfigurationContext(conf);
+    }
+
+    /**
+     * The language of the screen {@code c} belongs to. Android puts its own default back when the
+     * process or its configuration changes, and dates are written in the default: set it again.
+     */
+    @SuppressWarnings("deprecation")
+    static Locale locale(Context c) {
+        Locale l = c.getResources().getConfiguration().locale;
+        if (!l.equals(Locale.getDefault())) Locale.setDefault(l);
+        return l;
     }
 
     /** Animations are switched off on the TV. A call into another process: not for every frame. */
