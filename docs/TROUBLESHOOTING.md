@@ -31,6 +31,13 @@ along with other apps and then never binds a killed accessibility service again 
 the setting changes; Fire OS 7 binds it again by itself. The same
 `./scripts/launcher.sh -y` fixes it.
 
+If it happened after pressing HOME twice in a row, update to 4.1.1 or later. That fix needs usage
+access, which `install.sh` grants. After an update inside the app or with Obtainium, grant it once:
+
+```sh
+adb shell appops set tv.cleartv.home GET_USAGE_STATS allow
+```
+
 ### `verify.sh` says the home hook is enabled but not bound
 
 Enabled is a setting; bound means the service is actually running. `verify.sh`

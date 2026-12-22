@@ -114,11 +114,12 @@ the rest of the cleanup: the packages, the settings and the home screen.
 
 **Why its own launcher?**
 A home screen needs no advertising ID and no permission to install apps. clearTV home
-is open source and declares six permissions: run at startup (to restart the DNS
+is open source and declares seven permissions: run at startup (to restart the DNS
 filter after Android kills it), internet (the weather once a place is set, and update
 checks you start), network state, Wi-Fi state and Bluetooth (the quick settings show what is
-connected) and `WRITE_SECURE_SETTINGS` (only granted by hand over adb, to keep ADB on
-after a reboot and the HOME button after an update). Check it yourself: `aapt2 dump permissions cleartv-home.apk`; nothing else.
+connected), usage access (granted by `install.sh`; the HOME guard asks which screen came up last,
+so Amazon's home cannot slip through) and `WRITE_SECURE_SETTINGS` (only granted by hand over adb,
+to keep ADB on after a reboot and the HOME button after an update). Check it yourself: `aapt2 dump permissions cleartv-home.apk`; nothing else.
 
 **Does the Now playing card read my notifications?**
 No. Android names the apps that play something only to an app with notification access, so

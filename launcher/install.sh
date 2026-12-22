@@ -115,6 +115,7 @@ if [[ $mode == undo ]]; then
   sh_ cmd notification disallow_listener $MEDIA >/dev/null 2>&1 || true
   sh_ am force-stop $PKG >/dev/null 2>&1 || true
   sh_ appops set $PKG AUTO_START default >/dev/null 2>&1 || true
+  sh_ appops set $PKG GET_USAGE_STATS default >/dev/null 2>&1 || true
   set_futurity off
   set_guard ""
   sh_ dumpsys deviceidle whitelist -$PKG >/dev/null 2>&1 || true
@@ -161,6 +162,8 @@ sh_ dumpsys deviceidle whitelist +$PKG >/dev/null
 # Builds without that op refuse the name. App-ops reach the disk lazily, so it is written
 # now, before a reboot can drop it.
 sh_ appops set $PKG AUTO_START allow >/dev/null 2>&1 || true
+# Guard.unseenHome asks which screen came up last (manifest: PACKAGE_USAGE_STATS).
+sh_ appops set $PKG GET_USAGE_STATS allow >/dev/null 2>&1 || true
 sh_ appops write-settings >/dev/null 2>&1 || true
 
 if ! on_fire; then

@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityService;
 import android.app.ActivityOptions;
 import android.app.AlarmManager;
 import android.app.PendingIntent;
+import android.app.usage.UsageEvents;
+import android.app.usage.UsageStatsManager;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -64,6 +66,11 @@ import java.util.Map;
  * wake. Ours is brought up if it has still not resumed {@link #UNSEEN_WAKE_MS} later. A wake into
  * an app is left alone: its window was the last one seen.
  *
+ * A second HOME press right after ours came up puts Amazon's home back in front, and its window,
+ * not gone yet, raises no new event. So each time ours leaves the front, {@link #unseenHome} asks
+ * Android's usage events which screen came up last. That needs usage access, which install.sh
+ * grants; without it nothing changes.
+ *
  * "Amazon's home" stands for the TV's own home screen throughout: on an Android TV that is no
  * Fire TV, {@link Stock} finds the one that came with it.
  */
@@ -73,6 +80,9 @@ public final class Guard extends AccessibilityService {
     private static final long SHOWN_DELAY_MS = Build.VERSION.SDK_INT >= 34 ? 300 : 0;
     /** Ours normally resumes before the screen-on broadcast; this only waits for a late resume. */
     private static final long UNSEEN_WAKE_MS = 1000;
+    /** When to look for a home screen that took over without a window event, after ours left. */
+    private static final long[] UNSEEN_HOME_MS = {300, 1000, 2500};
+    private static final long UNSEEN_LOOK_BACK_MS = 10_000;
     /** Started this soon after an update of this app, the service was ended by it. */
     private static final long UPDATED_MS = 60_000;
     private static final int TRACE_SIZE = 40;
@@ -98,6 +108,7 @@ public final class Guard extends AccessibilityService {
     private final HomeRetry homeRetry = new HomeRetry();
     private final Runnable retry = this::retryHome;
     private final Runnable unseenWake = this::unseenWake;
+    private final Runnable unseenHome = this::unseenHome;
     private final String[] trace = new String[TRACE_SIZE];
     private int traceNext;
     private View cover;
@@ -190,6 +201,7 @@ public final class Guard extends AccessibilityService {
             g.handler.post(() -> {
                 if (running != g || !homeInFront) return;
                 g.lastSawHome = true;
+                g.handler.removeCallbacks(g.unseenHome);
                 g.cancelRetry();
                 g.remember(true);
             });
@@ -208,7 +220,10 @@ public final class Guard extends AccessibilityService {
         if (g != null) {
             g.handler.post(() -> {
                 if (running == g && !homeInFront) g.remember(false);
-                if (running != g || paused || !g.onAmazonHome || homeInFront) return;
+                if (running != g || paused || homeInFront) return;
+                g.handler.removeCallbacks(g.unseenHome);
+                for (long ms : UNSEEN_HOME_MS) g.handler.postDelayed(g.unseenHome, ms);
+                if (!g.onAmazonHome) return;
                 g.homeRetry.request();
                 g.retryHome();
             });
@@ -335,6 +350,7 @@ public final class Guard extends AccessibilityService {
     @Override
     public void onDestroy() {
         cancelRetry();
+        handler.removeCallbacks(unseenHome);
         clearPreDraw();
         handler.removeCallbacks(uncover);
         handler.removeCallbacks(launch);
@@ -406,6 +422,38 @@ public final class Guard extends AccessibilityService {
         if (pm != null && !pm.isInteractive()) return;
         log("woke behind a window never seen");
         launchWhenCovered();
+    }
+
+    /** Amazon's home took the front from ours without a window event; replace it all the same. */
+    private void unseenHome() {
+        if (running != this || paused || onAmazonHome || homeInFront || !amazonHomeActive()) return;
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        if (pm != null && !pm.isInteractive()) return;
+        onAmazonHome = true;
+        lastSawHome = false;
+        log("home screen without a window event");
+        homeRetry.request();
+        retryHome();
+    }
+
+    /** Whether the last screen that came to the front is Amazon's home; false without the grant. */
+    private boolean amazonHomeActive() {
+        UsageStatsManager usage = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
+        if (usage == null) return false;
+        String pkg = null, cls = null;
+        try {
+            long now = System.currentTimeMillis();
+            UsageEvents events = usage.queryEvents(now - UNSEEN_LOOK_BACK_MS, now + 1000);
+            UsageEvents.Event e = new UsageEvents.Event();
+            while (events != null && events.getNextEvent(e)) {
+                if (e.getEventType() != UsageEvents.Event.MOVE_TO_FOREGROUND) continue;
+                pkg = e.getPackageName();
+                cls = e.getClassName();
+            }
+        } catch (RuntimeException e) {
+            Log.w("cleartv", "guard usage", e);
+        }
+        return pkg != null && cls != null && cls.equals(stock.get(pkg));
     }
 
     private void cancelRetry() {

@@ -17,6 +17,11 @@
          grant it (pm grant ... WRITE_SECURE_SETTINGS); without the grant nothing happens. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
 
+    <!-- Lets the HOME guard see that the TV's own home screen took over when it raised no window
+         event (see Guard.unseenHome). install.sh grants it over adb; it asks only which screen came
+         to the front last, right after clearTV left it, and keeps nothing. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+
     <!-- The quick settings behind the gear show whether the TV is connected, how good the Wi-Fi
          is and which Bluetooth devices are there. Normal permissions; none of them can change anything. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

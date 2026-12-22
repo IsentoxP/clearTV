@@ -10,9 +10,10 @@ a large glass clock, and the weather — nothing else.
   (**Options › Weather location** or `./scripts/weather.sh <lat> <lon>`), rounded to ~1 km,
   and is fetched from Open-Meteo while the home screen is in the foreground.
   **Options › Check for updates** sends one request to the GitHub API per press.
-- **Six permissions:** `RECEIVE_BOOT_COMPLETED` (restarts personalDNSfilter if Android kills it),
+- **Seven permissions:** `RECEIVE_BOOT_COMPLETED` (restarts personalDNSfilter if Android kills it),
   `INTERNET` (weather, update check), `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` and `BLUETOOTH` (quick settings show
-  the connection and the connected devices; clearTV switches neither off), and optional `WRITE_SECURE_SETTINGS` (granted
+  the connection and the connected devices; clearTV switches neither off), `PACKAGE_USAGE_STATS` (granted by `install.sh`; the HOME guard
+  asks which screen came up last when clearTV leaves the front, nothing is stored), and optional `WRITE_SECURE_SETTINGS` (granted
   manually via `adb` only, re-enables ADB after reboot and rebinds the HOME guard after an update).
   Verify with `aapt2 dump permissions cleartv-home.apk`.
 - **Notification access is optional** and only for the Now playing card. No notification is read.

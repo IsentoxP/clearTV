@@ -1,0 +1,2 @@
+* Fixed: a second HOME press just as clearTV came up could leave Amazon's home screen in front
+* Update with install.bat or install.sh once: it grants the usage access this fix needs

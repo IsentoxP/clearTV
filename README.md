@@ -126,6 +126,7 @@ You can set up clearTV from an Android phone on the same Wi-Fi network without a
   ```sh
   dumpsys deviceidle whitelist +tv.cleartv.home
   appops set tv.cleartv.home AUTO_START allow
+  appops set tv.cleartv.home GET_USAGE_STATS allow
   settings put global alarm_manager_constants min_futurity=0
   settings put secure enabled_accessibility_services tv.cleartv.home/tv.cleartv.home.Guard
   settings put secure accessibility_enabled 1
