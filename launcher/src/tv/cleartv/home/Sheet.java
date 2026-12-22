@@ -40,7 +40,7 @@ final class Sheet {
         FrameLayout root = new FrameLayout(c);
         root.setBackgroundColor(0x80000000);
         panel = new GlassPanel(c, Ui.dp(c, 28));
-        panel.style(accent, "full".equals(cfg.get(Config.GLASS)));
+        panel.style(accent, cfg.glassy());
         panel.setLensRadius(Ui.dp(c, 18));
         panel.deep();
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -59,13 +59,11 @@ final class Sheet {
         list = new LinearLayout(c);
         list.setOrientation(LinearLayout.VERTICAL);
         ScrollView scroll = new ScrollView(c) {
-            // GlassPanel turns off child clipping for its lens and shadows, so clip vertically
-            // here to keep scrolled rows from drawing over the title and message above.
+            // As in ListScroll: keeps scrolled rows from drawing over the title and message above.
             @Override
             public void draw(Canvas canvas) {
                 int save = canvas.save();
-                canvas.clipRect(getScrollX() - getWidth(), getScrollY(),
-                        getScrollX() + 2 * getWidth(), getScrollY() + getHeight());
+                ListScroll.clip(this, canvas);
                 super.draw(canvas);
                 canvas.restoreToCount(save);
             }

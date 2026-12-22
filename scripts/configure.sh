@@ -96,13 +96,12 @@ for p in $KEEP $EXTRA; do
 done
 
 # A keep entry that is on no list would protect nothing; it is almost always a typo.
-known=$(cat "$(fos packages.txt)" "$(fos alexa.txt)" "$(fos protected.txt)" "$(fos user-apps.txt)" 2>/dev/null |
-  sed 's/#.*//' | awk 'NF {print $1}')
+known=$(listed_pkgs)
 for k in $KEEP; do
   printf '%s\n' $known $EXTRA | grep -qx -- "$k" ||
     die "keep entry '$k' is on no list: clearTV never touches it, so leave it out (or fix the typo)"
 done
-never=$(list_of "$(fos never-disable.txt)" | awk '{print $1}')
+never=$(pkgs_of never-disable.txt)
 for r in $EXTRA; do
   printf '%s\n' $never | grep -qx -- "$r" &&
     die "'$r' keeps the TV working (data/fireos/never-disable.txt), so clearTV will not remove it"

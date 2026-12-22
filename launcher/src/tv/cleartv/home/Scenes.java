@@ -101,7 +101,7 @@ final class Scenes {
                 seed ^= seed >>> 17;
                 seed ^= seed << 5;
                 float noise = ((seed & 0xFFFF) / 65535f - 0.5f) * 1.4f;
-                out[y * w + x] = 0xFF000000 | channel(r, noise) << 16 | channel(g, noise) << 8 | channel(b, noise);
+                out[y * w + x] = 0xFF000000 | Slate.channel(r, noise) << 16 | Slate.channel(g, noise) << 8 | Slate.channel(b, noise);
             }
         }
         return out;
@@ -140,9 +140,9 @@ final class Scenes {
                 seed ^= seed << 5;
                 float noise = ((seed & 0xFFFF) / 65535f - 0.5f) * 1.4f;
                 out[y * w + x] = 0xFF000000
-                        | channel(a * grid[i] + b * grid[i + 3] + c * grid[j] + d * grid[j + 3], noise) << 16
-                        | channel(a * grid[i + 1] + b * grid[i + 4] + c * grid[j + 1] + d * grid[j + 4], noise) << 8
-                        | channel(a * grid[i + 2] + b * grid[i + 5] + c * grid[j + 2] + d * grid[j + 5], noise);
+                        | Slate.channel(a * grid[i] + b * grid[i + 3] + c * grid[j] + d * grid[j + 3], noise) << 16
+                        | Slate.channel(a * grid[i + 1] + b * grid[i + 4] + c * grid[j + 1] + d * grid[j + 4], noise) << 8
+                        | Slate.channel(a * grid[i + 2] + b * grid[i + 5] + c * grid[j + 2] + d * grid[j + 5], noise);
             }
         }
         return out;
@@ -179,10 +179,5 @@ final class Scenes {
             }
         }
         return out;
-    }
-
-    private static int channel(float c, float noise) {
-        int v = Math.round(c * 255 + noise);
-        return v < 0 ? 0 : v > 255 ? 255 : v;
     }
 }

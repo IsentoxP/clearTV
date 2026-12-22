@@ -1,7 +1,6 @@
 package tv.cleartv.home;
 
 import android.app.AlarmManager;
-import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -25,12 +24,10 @@ final class Filter {
     /** Wakes the filter now and every 15 minutes, including after our own process was killed. */
     static void watch(Context c) {
         wake(c);
-        PendingIntent check = PendingIntent.getBroadcast(c, 0,
-                new Intent(CHECK).setClass(c, AlarmReceiver.class), PendingIntent.FLAG_UPDATE_CURRENT);
         AlarmManager alarms = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         alarms.setInexactRepeating(AlarmManager.ELAPSED_REALTIME,
                 SystemClock.elapsedRealtime() + AlarmManager.INTERVAL_FIFTEEN_MINUTES,
-                AlarmManager.INTERVAL_FIFTEEN_MINUTES, check);
+                AlarmManager.INTERVAL_FIFTEEN_MINUTES, AlarmReceiver.pending(c, 0, CHECK));
     }
 
     static void wake(Context c) {

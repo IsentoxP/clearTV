@@ -71,38 +71,30 @@ function Find-Bash {
     return $null
 }
 
-function Ensure-Adb {
-    $adb = Find-Adb
-    if ($adb) { return $adb }
-    Write-Warn "adb (Android Platform Tools) was not found."
-    $winget = Get-Command winget -ErrorAction SilentlyContinue
-    if ($winget) {
-        $ans = Read-Host "  Install Android Platform Tools via winget now? [Y/n]"
+function Ensure-Tool([scriptblock]$Find, [string]$Missing, [string]$Name, [string]$WingetId, [string]$Url) {
+    $tool = & $Find
+    if ($tool) { return $tool }
+    Write-Warn $Missing
+    if (Get-Command winget -ErrorAction SilentlyContinue) {
+        $ans = Read-Host "  Install $Name via winget now? [Y/n]"
         if ($ans -eq "" -or $ans -match '^[yY]') {
-            & winget install -e --id Google.PlatformTools --accept-source-agreements --accept-package-agreements
-            $adb = Find-Adb
-            if ($adb) { return $adb }
+            & winget install -e --id $WingetId --accept-source-agreements --accept-package-agreements | Out-Host
+            $tool = & $Find
+            if ($tool) { return $tool }
         }
     }
-    Write-Err "Please install Android Platform Tools (https://developer.android.com/tools/releases/platform-tools) and run install.bat again."
+    Write-Err "Please install $Name ($Url) and run install.bat again."
     exit 1
 }
 
+function Ensure-Adb {
+    return Ensure-Tool { Find-Adb } "adb (Android Platform Tools) was not found." "Android Platform Tools" `
+        "Google.PlatformTools" "https://developer.android.com/tools/releases/platform-tools"
+}
+
 function Ensure-Bash {
-    $bash = Find-Bash
-    if ($bash) { return $bash }
-    Write-Warn "Git Bash is required for the full debloat / DNS filter scripts."
-    $winget = Get-Command winget -ErrorAction SilentlyContinue
-    if ($winget) {
-        $ans = Read-Host "  Install Git for Windows (includes Git Bash) via winget now? [Y/n]"
-        if ($ans -eq "" -or $ans -match '^[yY]') {
-            & winget install -e --id Git.Git --accept-source-agreements --accept-package-agreements
-            $bash = Find-Bash
-            if ($bash) { return $bash }
-        }
-    }
-    Write-Err "Please install Git for Windows (https://git-scm.com/download/win) and run install.bat again."
-    exit 1
+    return Ensure-Tool { Find-Bash } "Git Bash is required for the full debloat / DNS filter scripts." `
+        "Git for Windows (includes Git Bash)" "Git.Git" "https://git-scm.com/download/win"
 }
 
 function Invoke-Adb([string[]]$ArgsList) {
@@ -121,6 +113,20 @@ function Invoke-Dev([string]$Cmd) {
     return (Invoke-Adb @("-s", $script:Serial, "shell", $Cmd)).Replace("`r", "").Trim()
 }
 
+function Connect-Target([string]$Address) {
+    $target = if ($Address -match ':\d+$') { $Address } else { "$Address`:5555" }
+    Write-Info "Connecting to $target ... (if prompted on the TV, check 'Always allow' and click OK)"
+    Write-Info (Invoke-Adb @("connect", $target))
+    Start-Sleep -Seconds 2
+    $state = (Invoke-Adb @("-s", $target, "get-state")).Trim()
+    if ($state -ne "device") {
+        Write-Info "Waiting for TV authorization... press Enter once you accepted the prompt on the TV."
+        Read-Host | Out-Null
+        Write-Info (Invoke-Adb @("connect", $target))
+    }
+    $script:Serial = $target
+}
+
 function Connect-Tv {
     Invoke-Adb @("start-server") | Out-Null
     $devices = @()
@@ -130,17 +136,7 @@ function Connect-Tv {
     }
 
     if ($Ip -ne "") {
-        $target = if ($Ip -match ':\d+$') { $Ip } else { "$Ip`:5555" }
-        Write-Info "Connecting to $target ... (if prompted on the TV, check 'Always allow' and click OK)"
-        Write-Info (Invoke-Adb @("connect", $target))
-        Start-Sleep -Seconds 2
-        $state = (Invoke-Adb @("-s", $target, "get-state")).Trim()
-        if ($state -ne "device") {
-            Write-Info "Waiting for TV authorization... press Enter once you accepted the prompt on the TV."
-            Read-Host | Out-Null
-            Write-Info (Invoke-Adb @("connect", $target))
-        }
-        $script:Serial = $target
+        Connect-Target $Ip
     } elseif ($devices.Count -eq 1) {
         Write-Info "Detected connected TV: $($devices[0])"
         $use = Read-Host "  Use $($devices[0])? [Y/n]"
@@ -158,17 +154,7 @@ function Connect-Tv {
             Write-Err "No IP address entered."
             exit 1
         }
-        $target = if ($entered -match ':\d+$') { $entered } else { "$entered`:5555" }
-        Write-Info "Connecting to $target ... (if prompted on the TV, check 'Always allow' and click OK)"
-        Write-Info (Invoke-Adb @("connect", $target))
-        Start-Sleep -Seconds 2
-        $state = (Invoke-Adb @("-s", $target, "get-state")).Trim()
-        if ($state -ne "device") {
-            Write-Info "Waiting for TV authorization... press Enter once you accepted the prompt on the TV."
-            Read-Host | Out-Null
-            Write-Info (Invoke-Adb @("connect", $target))
-        }
-        $script:Serial = $target
+        Connect-Target $entered
     }
 
     $state = (Invoke-Adb @("-s", $script:Serial, "get-state")).Trim()

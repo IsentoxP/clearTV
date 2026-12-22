@@ -77,7 +77,7 @@ final class Weather {
     static String url(String lat, String lon) {
         Double la = degrees(lat, 90), lo = degrees(lon, 180);
         if (la == null || lo == null) return null;
-        return HOST + String.format(java.util.Locale.ROOT, "?latitude=%.2f&longitude=%.2f", la, lo)
+        return HOST + String.format(Locale.ROOT, "?latitude=%.2f&longitude=%.2f", la, lo)
                 + "&current=temperature_2m,weather_code,is_day"
                 + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
                 + "&timezone=auto&forecast_days=" + DAYS;
@@ -206,38 +206,43 @@ final class Weather {
 
     /** The answer of {@link #url}, or null when anything the screen needs is missing. */
     static Now parse(String json, long at) {
-        if (json == null) return null;
-        String current = section(json, "current");
-        String daily = section(json, "daily");
-        Double temp = number(current, "temperature_2m");
-        Double code = number(current, "weather_code");
-        if (temp == null || code == null) return null;
-        Double day = number(current, "is_day");
-        Double max = number(daily, "temperature_2m_max");
-        Double min = number(daily, "temperature_2m_min");
-        int t = round(temp);
-        return new Now(t, (int) Math.round(code), day == null || day != 0,
-                max == null ? t : round(max), min == null ? t : round(min), at, days(daily));
+        JSONObject root;
+        try {
+            root = new JSONObject(json);
+        } catch (JSONException e) {
+            return null;
+        }
+        JSONObject current = root.optJSONObject("current"), daily = root.optJSONObject("daily");
+        if (current == null) return null;
+        if (daily == null) daily = new JSONObject();
+        double temp = current.optDouble("temperature_2m"), code = current.optDouble("weather_code");
+        if (Double.isNaN(temp) || Double.isNaN(code)) return null;
+        double max = item(daily.optJSONArray("temperature_2m_max"), 0);
+        double min = item(daily.optJSONArray("temperature_2m_min"), 0);
+        return new Now(round(temp), round(code), current.optDouble("is_day") != 0,
+                round(Double.isNaN(max) ? temp : max), round(Double.isNaN(min) ? temp : min), at, days(daily));
     }
 
     /** The daily arrays as days; a day without date, code, high or low is left out. */
-    static Day[] days(String daily) {
-        String[] dates = array(daily, "time"), codes = array(daily, "weather_code");
-        String[] maxs = array(daily, "temperature_2m_max"), mins = array(daily, "temperature_2m_min");
-        String[] rains = array(daily, "precipitation_probability_max");
+    private static Day[] days(JSONObject daily) {
         List<Day> out = new ArrayList<>();
-        if (dates == null || codes == null || maxs == null || mins == null) return new Day[0];
-        for (int i = 0; i < dates.length && i < DAYS; i++) {
-            int date = date(dates[i]);
-            Double c = i < codes.length ? value(codes[i]) : null;
-            Double hi = i < maxs.length ? value(maxs[i]) : null;
-            Double lo = i < mins.length ? value(mins[i]) : null;
-            Double r = rains != null && i < rains.length ? value(rains[i]) : null;
-            if (date == 0 || c == null || hi == null || lo == null) continue;
-            out.add(new Day(date, (int) Math.round(c), round(hi), round(lo),
-                    r == null ? -1 : Math.max(0, Math.min(100, round(r)))));
+        JSONArray dates = daily.optJSONArray("time");
+        for (int i = 0; dates != null && i < dates.length() && i < DAYS; i++) {
+            int date = date(dates.optString(i));
+            double code = item(daily.optJSONArray("weather_code"), i);
+            double max = item(daily.optJSONArray("temperature_2m_max"), i);
+            double min = item(daily.optJSONArray("temperature_2m_min"), i);
+            double rain = item(daily.optJSONArray("precipitation_probability_max"), i);
+            if (date == 0 || Double.isNaN(code) || Double.isNaN(max) || Double.isNaN(min)) continue;
+            out.add(new Day(date, round(code), round(max), round(min),
+                    Double.isNaN(rain) ? -1 : Math.max(0, Math.min(100, round(rain)))));
         }
         return out.toArray(new Day[0]);
+    }
+
+    /** NaN for a missing array, item or number. */
+    private static double item(JSONArray a, int i) {
+        return a == null ? Double.NaN : a.optDouble(i);
     }
 
     /** "2026-12-16" -> 20261216, or 0. */
@@ -256,62 +261,8 @@ final class Weather {
                 + c.get(java.util.Calendar.DAY_OF_MONTH);
     }
 
-    private static Double value(String s) {
-        try {
-            double v = Double.parseDouble(s);
-            return Double.isNaN(v) || Double.isInfinite(v) ? null : v;
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
-    /** The items of the array after {@code "key":}, quotes taken off; null if there is none. */
-    static String[] array(String obj, String key) {
-        if (obj == null) return null;
-        int i = obj.indexOf("\"" + key + "\":");
-        if (i < 0) return null;
-        int open = obj.indexOf('[', i), close = open < 0 ? -1 : obj.indexOf(']', open);
-        if (open < 0 || close < 0 || obj.substring(i, open).indexOf(',') >= 0) return null;
-        String[] items = obj.substring(open + 1, close).split(",");
-        for (int k = 0; k < items.length; k++) items[k] = items[k].trim().replace("\"", "");
-        return items;
-    }
-
     private static int round(double v) {
         return (int) Math.round(v);
-    }
-
-    /** The object after {@code "name":}, braces included; null if there is none. */
-    static String section(String json, String name) {
-        int i = json.indexOf("\"" + name + "\":{");
-        if (i < 0) i = json.indexOf("\"" + name + "\": {");
-        if (i < 0) return null;
-        int start = json.indexOf('{', i);
-        int depth = 0;
-        for (int j = start; j < json.length(); j++) {
-            char c = json.charAt(j);
-            if (c == '{') depth++;
-            else if (c == '}' && --depth == 0) return json.substring(start, j + 1);
-        }
-        return null;
-    }
-
-    /** The number after {@code "key":} in {@code obj}, or the first one of an array there. */
-    static Double number(String obj, String key) {
-        if (obj == null) return null;
-        int i = obj.indexOf("\"" + key + "\":");
-        if (i < 0) return null;
-        int j = i + key.length() + 3;
-        while (j < obj.length() && (obj.charAt(j) == ' ' || obj.charAt(j) == '[')) j++;
-        int end = j;
-        while (end < obj.length() && "+-.0123456789eE".indexOf(obj.charAt(end)) >= 0) end++;
-        if (end == j) return null;
-        try {
-            double v = Double.parseDouble(obj.substring(j, end));
-            return Double.isNaN(v) || Double.isInfinite(v) ? null : v;
-        } catch (NumberFormatException e) {
-            return null;
-        }
     }
 
     /** WMO weather code -> one of the pictures. */

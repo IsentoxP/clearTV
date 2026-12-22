@@ -2,6 +2,7 @@ package tv.cleartv.home;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 
@@ -28,9 +29,6 @@ import java.util.Map;
  * Nothing here is downloaded: the pictures come from the media folder.
  */
 final class Library {
-    static final String DIR = Config.LIBRARY_DIR;
-    static final String FILE = Config.LIBRARY_FILE;
-
     static final class Entry {
         final String image, title, pkg, uri;
         final Map<String, String> extras;
@@ -84,7 +82,7 @@ final class Library {
         if (dir == null) return out;
         List<String> lines = new ArrayList<>();
         try (BufferedReader r = new BufferedReader(new InputStreamReader(
-                new FileInputStream(new File(dir, FILE)), StandardCharsets.UTF_8))) {
+                new FileInputStream(new File(dir, Config.LIBRARY_FILE)), StandardCharsets.UTF_8))) {
             for (String line; (line = r.readLine()) != null; ) lines.add(line);
         } catch (IOException e) {
             return out;
@@ -94,8 +92,9 @@ final class Library {
             File f = new File(dir, e.image);
             if (!f.isFile()) continue;
             try {
-                if (!pm.getApplicationInfo(e.pkg, 0).enabled) continue;
-                e.appLabel = pm.getApplicationInfo(e.pkg, 0).loadLabel(pm);
+                ApplicationInfo app = pm.getApplicationInfo(e.pkg, 0);
+                if (!app.enabled) continue;
+                e.appLabel = app.loadLabel(pm);
             } catch (PackageManager.NameNotFoundException missing) {
                 continue;
             }

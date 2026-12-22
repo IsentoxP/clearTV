@@ -144,7 +144,7 @@ Logs: `adb logcat -s cleartv`.
 |---|---|
 | `Home.java` | Home screen: clock, rows, tile menu, move mode, evening veil, fade-in |
 | `Tile.java`, `AfterglowTile.java`, `BrandColors.java` | App tile; Afterglow style and brand tinting |
-| `Grid.java`, `GridGeometry.java` | Grid layout |
+| `Grid.java` | Grid layout |
 | `Catalog.java`, `Item.java`, `Recent.java` | Installed apps and inputs, custom order, recents |
 | `Config.java`, `Text.java` | `home.conf`, option definitions, localized labels |
 | `Options.java`, `ListScroll.java`, `Sheet.java` | Options drawer, spring-gliding list, glass dialogs |

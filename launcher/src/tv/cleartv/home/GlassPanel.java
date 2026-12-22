@@ -5,7 +5,6 @@ import android.graphics.Canvas;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.os.SystemClock;
-import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -122,8 +121,7 @@ final class GlassPanel extends LinearLayout
         if (v == target) return;
         target = v;
         // Read here, not in every frame: a settings lookup is a call into another process.
-        still = Settings.Global.getFloat(getContext().getContentResolver(),
-                "animator_duration_scale", 1f) == 0f;
+        still = Ui.still(getContext());
         invalidate();
     }
 

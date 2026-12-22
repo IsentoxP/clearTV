@@ -1,10 +1,8 @@
 package tv.cleartv.home;
 
 import android.app.AlarmManager;
-import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -97,64 +95,46 @@ final class Watch {
 
     /** After a boot: one check a few minutes later, when Amazon's services and ADB have settled. */
     static void afterBoot(Context c) {
-        PendingIntent pi = PendingIntent.getBroadcast(c, 1,
-                new Intent(ACTION).setClass(c, AlarmReceiver.class), PendingIntent.FLAG_UPDATE_CURRENT);
         AlarmManager alarms = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
-        alarms.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + AFTER_BOOT_MS, pi);
+        alarms.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + AFTER_BOOT_MS,
+                AlarmReceiver.pending(c, 1, ACTION));
     }
 
     /**
      * From the filter's 15-minute alarm and the home screen coming to the front: a check when the
      * last one is a day old, or {@link #AGAIN_MS} old while it found something wrong, so the
-     * hint goes away soon after the problem was fixed (debloat.sh, a reboot).
+     * hint goes away soon after the problem was fixed (debloat.sh, a reboot). {@code receiver} is
+     * the one that got the alarm, or null.
      */
-    static void daily(Context c) {
-        if (checkDue(c)) run(c);
-        if (exportDue(c)) runExport(c, null);
+    static void daily(Context c, BroadcastReceiver receiver) {
+        start(c, checkDue(c), true, exportDue(c), receiver);
     }
 
-    /** Receiver entry point: holds {@code goAsync()} only while quick background work runs. */
-    static void dailyFromReceiver(Context c, BroadcastReceiver receiver) {
-        boolean doCheck = checkDue(c) && !running;
-        boolean doExport = exportDue(c) && !exporting;
-        if (!doCheck && !doExport) return;
-        if (doCheck) running = true;
-        if (doExport) exporting = true;
-        final BroadcastReceiver.PendingResult pending = receiver.goAsync();
-        final Context app = c.getApplicationContext();
-        new Thread(() -> {
-            try {
-                if (doCheck) {
-                    try {
-                        doCheck(app, true);
-                    } finally {
-                        running = false;
-                    }
-                }
-                if (doExport) {
-                    try {
-                        doExport(app);
-                    } finally {
-                        exporting = false;
-                    }
-                }
-            } finally {
-                pending.finish();
-            }
-        }, "watch-alarm").start();
+    /** Checks off the UI thread; the home screen hears about it when it is done. */
+    static void run(Context c, boolean allowGrace, BroadcastReceiver receiver) {
+        start(c, true, allowGrace, false, receiver);
     }
 
-    static void runFromReceiver(Context c, boolean allowGrace, BroadcastReceiver receiver) {
-        if (running) return;
-        running = true;
-        final BroadcastReceiver.PendingResult pending = receiver.goAsync();
-        final Context app = c.getApplicationContext();
+    /** Runs what is asked for and not running yet; a receiver is held only until that is done. */
+    private static void start(Context c, boolean check, boolean allowGrace, boolean export,
+            BroadcastReceiver receiver) {
+        boolean checks = check && !running, exports = export && !exporting;
+        if (!checks && !exports) return;
+        if (checks) running = true;
+        if (exports) exporting = true;
+        BroadcastReceiver.PendingResult pending = receiver == null ? null : receiver.goAsync();
+        Context app = c.getApplicationContext();
         new Thread(() -> {
             try {
-                doCheck(app, allowGrace);
+                if (checks) doCheck(app, allowGrace);
             } finally {
-                running = false;
-                pending.finish();
+                if (checks) running = false;
+                try {
+                    if (exports) doExport(app);
+                } finally {
+                    if (exports) exporting = false;
+                    if (pending != null) pending.finish();
+                }
             }
         }, "watch").start();
     }
@@ -182,23 +162,6 @@ final class Watch {
      * the date in its first lines, for scripts/backup.sh to fetch: a backup never misses more
      * than a week of changes, even when nobody pressed Options › Export settings.
      */
-    private static void runExport(Context c, BroadcastReceiver.PendingResult pending) {
-        if (exporting) {
-            if (pending != null) pending.finish();
-            return;
-        }
-        exporting = true;
-        Context app = c.getApplicationContext();
-        new Thread(() -> {
-            try {
-                doExport(app);
-            } finally {
-                exporting = false;
-                if (pending != null) pending.finish();
-            }
-        }, "watch-export").start();
-    }
-
     private static void doExport(Context app) {
         long now = System.currentTimeMillis();
         try {
@@ -220,20 +183,6 @@ final class Watch {
 
     private static final long AGAIN_MS = 5 * 60_000L;
 
-    /** Checks off the UI thread; the home screen hears about it when it is done. */
-    static void run(Context c) {
-        Context app = c.getApplicationContext();
-        if (running) return;
-        running = true;
-        new Thread(() -> {
-            try {
-                doCheck(app, true);
-            } finally {
-                running = false;
-            }
-        }, "watch").start();
-    }
-
     private static void doCheck(Context app, boolean allowGrace) {
         try {
             State s = check(app, allowGrace);
@@ -247,10 +196,9 @@ final class Watch {
     }
 
     private static void scheduleRecheck(Context c) {
-        PendingIntent pi = PendingIntent.getBroadcast(c, 2,
-                new Intent(RECHECK).setClass(c, AlarmReceiver.class), PendingIntent.FLAG_UPDATE_CURRENT);
         AlarmManager alarms = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
-        alarms.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + VPN_GRACE_MS, pi);
+        alarms.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + VPN_GRACE_MS,
+                AlarmReceiver.pending(c, 2, RECHECK));
     }
 
     /** Off the UI thread. When {@code wait} is true and the filter is down, schedules {@link #RECHECK}. */

@@ -10,7 +10,6 @@ import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.Shader;
 import android.os.SystemClock;
-import android.provider.Settings;
 import android.view.Choreographer;
 import android.view.View;
 
@@ -102,7 +101,7 @@ final class Aurora extends View implements Choreographer.FrameCallback {
     }
 
     private boolean animating() {
-        return Settings.Global.getFloat(getContext().getContentResolver(), "animator_duration_scale", 1f) != 0f;
+        return !Ui.still(getContext());
     }
 
     private void post() {

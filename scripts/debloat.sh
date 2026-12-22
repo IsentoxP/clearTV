@@ -26,7 +26,7 @@ if [[ $DRY_RUN == 0 ]]; then
   confirm "Disable Amazon's ads and tracking on $SERIAL${REMOVE_EXTRA:+ and remove the apps you named}?" || die "cancelled"
 fi
 
-never_list=$(list_of "$(fos never-disable.txt)" | awk '{print $1}')
+never_list=$(pkgs_of never-disable.txt)
 is_never() { grep -qxF "$1" <<<"$never_list"; }
 installed_pkgs=$(dev_ok 'pm list packages' | tr -d '\r') || die "device $SERIAL stopped responding — reconnect and re-run"
 system_pkgs=$(dev_ok 'pm list packages -s' | tr -d '\r') || die "device $SERIAL stopped responding — reconnect and re-run"

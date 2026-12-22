@@ -30,10 +30,25 @@ final class Grid extends ViewGroup {
 
     private int maxChildWidth() {
         int cw = 0;
-        for (int i = 0; i < getChildCount(); i++) {
-            cw = Math.max(cw, getChildAt(i).getMeasuredWidth());
-        }
+        for (int i = 0; i < getChildCount(); i++) cw = Math.max(cw, getChildAt(i).getMeasuredWidth());
         return cw;
+    }
+
+    private int maxChildHeight() {
+        int ch = 0;
+        for (int i = 0; i < getChildCount(); i++) ch = Math.max(ch, getChildAt(i).getMeasuredHeight());
+        return ch;
+    }
+
+    /**
+     * Keep the outer edges aligned with the title. A row with fewer tiles than columns keeps the
+     * columns of a full row, so a short section lines up with the one above it.
+     */
+    private int columnLeft(int availableWidth, int childWidth, int columns, int column) {
+        if (columns <= 1) return 0;
+        int spaces = columns - 1;
+        int extra = Math.max(0, availableWidth - columns * childWidth - spaces * hGap);
+        return column * (childWidth + hGap) + (extra * column + spaces / 2) / spaces;
     }
 
     /** Columns in the current layout; 1 before the first layout pass or with no tiles. */
@@ -46,19 +61,13 @@ final class Grid extends ViewGroup {
     protected void onMeasure(int widthSpec, int heightSpec) {
         int width = MeasureSpec.getSize(widthSpec);
         int n = getChildCount();
-        int cw = 0, ch = 0;
-        for (int i = 0; i < n; i++) {
-            View child = getChildAt(i);
-            child.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED);
-            cw = Math.max(cw, child.getMeasuredWidth());
-            ch = Math.max(ch, child.getMeasuredHeight());
-        }
+        for (int i = 0; i < n; i++) getChildAt(i).measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED);
         int height = getPaddingTop() + getPaddingBottom();
         if (n > 0) {
             int avail = Math.max(0, width - getPaddingLeft() - getPaddingRight());
-            int cols = columns(avail, cw);
+            int cols = columns(avail, maxChildWidth());
             int rows = (n + cols - 1) / cols;
-            height += rows * ch + (rows - 1) * vGap;
+            height += rows * maxChildHeight() + (rows - 1) * vGap;
         }
         setMeasuredDimension(width, height);
     }
@@ -67,19 +76,14 @@ final class Grid extends ViewGroup {
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         int n = getChildCount();
         if (n == 0) return;
-        int cw = 0, ch = 0;
-        for (int i = 0; i < n; i++) {
-            View child = getChildAt(i);
-            cw = Math.max(cw, child.getMeasuredWidth());
-            ch = Math.max(ch, child.getMeasuredHeight());
-        }
+        int cw = maxChildWidth(), ch = maxChildHeight();
         int avail = Math.max(0, (r - l) - getPaddingLeft() - getPaddingRight());
         int cols = columns(avail, cw);
         for (int i = 0; i < n; i++) {
             View child = getChildAt(i);
             int w = child.getMeasuredWidth(), h = child.getMeasuredHeight();
             int col = i % cols, row = i / cols;
-            int x = getPaddingLeft() + GridGeometry.columnLeft(avail, cw, hGap, cols, col) + (cw - w) / 2;
+            int x = getPaddingLeft() + columnLeft(avail, cw, cols, col) + (cw - w) / 2;
             int y = getPaddingTop() + row * (ch + vGap) + (ch - h) / 2;
             child.layout(x, y, x + w, y + h);
         }

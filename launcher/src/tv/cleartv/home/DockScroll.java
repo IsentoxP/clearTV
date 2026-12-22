@@ -18,6 +18,11 @@ final class DockScroll extends HorizontalScrollView implements GlassPanel.Settli
 
     DockScroll(Context c) {
         super(c);
+        setFocusable(false);
+        setHorizontalScrollBarEnabled(false);
+        setOverScrollMode(OVER_SCROLL_NEVER);
+        setClipChildren(false);
+        setClipToPadding(false);
         glide = new Glide(this, new Glide.Mover() {
             @Override
             public int current() {

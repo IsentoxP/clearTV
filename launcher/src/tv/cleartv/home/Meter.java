@@ -26,7 +26,7 @@ final class Meter extends View {
     private final int width, barH, gap;
     private String label = "";
     /** The words around the numbers; Home hands in the TV's language with {@link #setWords}. */
-    private String title = "Memory", free = "%1$d MB free of %2$d MB", lowNote = "running low";
+    private String title = "", free = "", lowNote = "";
     private boolean low;
     private int accent = Ui.TEXT;
     private float shown = -1;

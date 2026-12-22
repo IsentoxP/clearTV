@@ -123,7 +123,7 @@ final class IconPack {
         if (name == null) name = byPackage.get(it.id);
         int id = name == null ? 0 : res.getIdentifier(name, "drawable", pkg);
         if (id == 0) id = named(it.label.toString());
-        return id == 0 ? null : load(id);
+        return id == 0 ? null : load(id, 480, 270);
     }
 
     /** One of {@link #names()} by name, for the icon picker and the choices it saved. */
@@ -147,10 +147,6 @@ final class IconPack {
             Collections.sort(names);
         }
         return names;
-    }
-
-    private Drawable load(int id) {
-        return load(id, 480, 270);
     }
 
     private Drawable load(int id, int maxW, int maxH) {
@@ -177,7 +173,7 @@ final class IconPack {
      */
     private boolean read() {
         try {
-            if (!parse("appfilter", true)) return false;
+            parse("appfilter", true);
         } catch (Exception e) {
             Log.i("cleartv", "icon pack " + pkg + ": no appfilter (" + e + ")");
             return false;
@@ -190,26 +186,19 @@ final class IconPack {
         return !byPackage.isEmpty();
     }
 
-    private boolean parse(String file, boolean appfilter) throws Exception {
+    private void parse(String file, boolean appfilter) throws Exception {
         int id = res.getIdentifier(file, "xml", pkg);
         if (id != 0) {
-            XmlResourceParser p = res.getXml(id);
-            try {
+            try (XmlResourceParser p = res.getXml(id)) {
                 items(p, appfilter);
-            } finally {
-                p.close();
             }
-            return true;
+            return;
         }
-        InputStream in = res.getAssets().open(file + ".xml");
-        try {
+        try (InputStream in = res.getAssets().open(file + ".xml")) {
             XmlPullParser p = Xml.newPullParser();
             p.setInput(in, "UTF-8");
             items(p, appfilter);
-        } finally {
-            in.close();
         }
-        return true;
     }
 
     private void items(XmlPullParser p, boolean appfilter) throws Exception {

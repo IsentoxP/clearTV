@@ -1,10 +1,8 @@
 package tv.cleartv.home;
 
 import android.app.AlarmManager;
-import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
-import android.content.Intent;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
@@ -25,10 +23,9 @@ final class Rebind {
 
     static void afterUpdate(Context c) {
         if (!Adb.allowed(c)) return;
-        PendingIntent pi = PendingIntent.getBroadcast(c, 3,
-                new Intent(ACTION).setClass(c, AlarmReceiver.class), PendingIntent.FLAG_UPDATE_CURRENT);
         AlarmManager alarms = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
-        alarms.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + AFTER_MS, pi);
+        alarms.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + AFTER_MS,
+                AlarmReceiver.pending(c, 3, ACTION));
     }
 
     static void fromReceiver(Context c, BroadcastReceiver receiver) {

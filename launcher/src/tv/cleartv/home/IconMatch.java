@@ -31,7 +31,7 @@ final class IconMatch {
     static String[] names(String label) {
         String lower = label.toLowerCase(Locale.ROOT);
         return new String[] {
-            lower.replaceAll("[^a-z0-9]", ""),
+            squash(label),
             lower.replaceAll("[^a-z0-9]+", "_").replaceAll("^_|_$", ""),
         };
     }

@@ -155,7 +155,7 @@ public final class Options extends Activity {
         about.setLineSpacing(0, 1.4f);
         about.setPadding(dp(18), dp(22), dp(18), dp(8));
         about.setText(getString(R.string.about, cfg.dir() + "/" + Config.FILE, Config.WALLPAPERS,
-                "/sdcard/Android/media/" + getPackageName() + "/", Library.FILE, Library.DIR));
+                "/sdcard/Android/media/" + getPackageName() + "/", Config.LIBRARY_FILE, Config.LIBRARY_DIR));
         list.addView(about);
 
         setContentView(root);
@@ -196,7 +196,7 @@ public final class Options extends Activity {
     /** The background as the home screen will show it, and the glass made from it. */
     private void background(Walls walls) {
         panelAccent = cfg.accent();
-        panel.style(panelAccent, "full".equals(cfg.get(Config.GLASS)));
+        panel.style(panelAccent, cfg.glassy());
         String mode = cfg.get(Config.BACKGROUND);
         int dim = Integer.parseInt(cfg.get(Config.DIM));
         boolean glow = "aurora".equals(mode);
@@ -269,7 +269,7 @@ public final class Options extends Activity {
         SceneTile first = null;
         for (String scene : Config.SCENE.values) {
             boolean current = scene.equals(now);
-            SceneTile t = new SceneTile(this, scene, Text.name(this, Config.SCENE, scene), current);
+            SceneTile t = new SceneTile(this, Text.name(this, Config.SCENE, scene), current);
             t.setOnFocusChangeListener((v, has) -> {
                 if (!has) return;
                 ui.removeCallbacksAndMessages(null);
@@ -296,15 +296,10 @@ public final class Options extends Activity {
             });
         }
         DockScroll scroll = new DockScroll(this);
-        scroll.setFocusable(false);
-        scroll.setHorizontalScrollBarEnabled(false);
-        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        scroll.setClipChildren(false);
-        scroll.setClipToPadding(false);
         scroll.addView(tiles, new FrameLayout.LayoutParams(WRAP, WRAP));
         strip = new GlassPanel(this, dp(30));
         strip.setOrientation(LinearLayout.VERTICAL);
-        strip.style(cfg.accent(), "full".equals(cfg.get(Config.GLASS)));
+        strip.style(cfg.accent(), cfg.glassy());
         strip.deep();
         strip.addView(scroll, new LinearLayout.LayoutParams(MATCH, WRAP));
         TextView hint = Ui.text(this, 13, 0x99FFFFFF, Ui.MEDIUM);
@@ -325,7 +320,7 @@ public final class Options extends Activity {
         aurora.release();
         Glass.black(false);
         shade.setBackgroundColor(Color.argb(Integer.parseInt(cfg.get(Config.DIM)) * 255 / 100, 0, 0, 0));
-        strip.style(cfg.accentWith(scene), "full".equals(cfg.get(Config.GLASS)));
+        strip.style(cfg.accentWith(scene), cfg.glassy());
         picture(new Walls(cfg, scene));
     }
 
@@ -398,10 +393,7 @@ public final class Options extends Activity {
                     || c == Config.ALL_APPS && "on".equals(cfg.get(Config.LOCK));
             row.setAlpha(off ? 0.4f : 1f);
         };
-        row.setOnFocusChangeListener((v, has) -> show.run());
-        refreshers.add(show);
-        show.run();
-        return row;
+        return follow(row, show);
     }
 
     private boolean step(Config.Choice c, int by) {
@@ -433,10 +425,7 @@ public final class Options extends Activity {
             name.setTextColor(row.isFocused() ? ink : Ui.TEXT);
             chevron.setTextColor(row.isFocused() ? ink : 0x80FFFFFF);
         };
-        row.setOnFocusChangeListener((v, has) -> show.run());
-        refreshers.add(show);
-        show.run();
-        return row;
+        return follow(row, show);
     }
 
     /** Options › Weather location: shows the current city (or coordinates) and opens city search. */
@@ -465,10 +454,7 @@ public final class Options extends Activity {
             chevron.setTextColor(focused ? ink : 0x80FFFFFF);
             row.setAlpha("off".equals(cfg.get(Config.WEATHER)) ? 0.4f : 1f);
         };
-        row.setOnFocusChangeListener((v, has) -> show.run());
-        refreshers.add(show);
-        show.run();
-        return row;
+        return follow(row, show);
     }
 
     private String weatherPlaceSummary() {
@@ -518,11 +504,7 @@ public final class Options extends Activity {
             return;
         }
         final int gen = ++netGen;
-        Sheet busy = new Sheet(this, getString(R.string.weather_location),
-                getString(R.string.weather_searching, q)).wide(420);
-        busy.onCancel(() -> netGen++);
-        busy.add(getString(R.string.cancel), () -> netGen++);
-        busy.show();
+        Sheet busy = busy(getString(R.string.weather_location), getString(R.string.weather_searching, q));
         final String lang = Locale.getDefault().getLanguage();
         try {
             net.execute(() -> {
@@ -573,10 +555,7 @@ public final class Options extends Activity {
     private void checkUpdates() {
         final int gen = ++netGen;
         String title = getString(R.string.check_updates);
-        Sheet busy = new Sheet(this, title, getString(R.string.update_checking)).wide(420);
-        busy.onCancel(() -> netGen++);
-        busy.add(getString(R.string.cancel), () -> netGen++);
-        busy.show();
+        Sheet busy = busy(title, getString(R.string.update_checking));
         net.execute(() -> {
             String found = null;
             try {
@@ -595,6 +574,23 @@ public final class Options extends Activity {
                 new Sheet(this, title, text).wide(460).add(getString(R.string.done), null).show();
             });
         });
+    }
+
+    /** Draws the row now, on every focus change and after every setting that changes. */
+    private View follow(View row, Runnable show) {
+        row.setOnFocusChangeListener((v, has) -> show.run());
+        refreshers.add(show);
+        show.run();
+        return row;
+    }
+
+    /** Says what is being asked on the net; Back or Cancel drops the answer. */
+    private Sheet busy(String title, String text) {
+        Sheet busy = new Sheet(this, title, text).wide(420);
+        busy.onCancel(() -> netGen++);
+        busy.add(getString(R.string.cancel), () -> netGen++);
+        busy.show();
+        return busy;
     }
 
     private LinearLayout row() {

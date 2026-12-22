@@ -42,8 +42,6 @@ public final class Input extends Activity {
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
     private static final String EXTRA_ID = "input", EXTRA_NAME = "name";
     private static final long NAME_MS = 2500, SIGNAL_MS = 6000;
-    private static final int FAILED = R.string.input_failed, NO_SIGNAL = R.string.input_no_signal;
-    private static final String AMAZON_LIVE_TV = "com.amazon.tv.livetv";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final AudioManager.OnAudioFocusChangeListener focus = change -> { };
@@ -55,17 +53,17 @@ public final class Input extends Activity {
     private boolean started;
     private final Runnable hideName = () -> nameBox.animate().alpha(0f).setDuration(250)
             .withEndAction(() -> nameBox.setVisibility(View.GONE)).start();
-    private final Runnable noSignal = () -> status(getString(NO_SIGNAL));
+    private final Runnable noSignal = () -> status(getString(R.string.input_no_signal));
 
     private final TvView.TvInputCallback watch = new TvView.TvInputCallback() {
         @Override
         public void onConnectionFailed(String inputId) {
-            if (started) status(getString(FAILED));
+            if (started) status(getString(R.string.input_failed));
         }
 
         @Override
         public void onDisconnected(String inputId) {
-            if (started) status(getString(FAILED));
+            if (started) status(getString(R.string.input_failed));
         }
 
         @Override
@@ -80,7 +78,7 @@ public final class Input extends Activity {
             boolean pending = reason == TvInputManager.VIDEO_UNAVAILABLE_REASON_TUNING
                     || reason == TvInputManager.VIDEO_UNAVAILABLE_REASON_BUFFERING;
             if (!pending) {
-                status(getString(NO_SIGNAL));
+                status(getString(R.string.input_no_signal));
             } else {
                 // Signal lost mid-playback: let the TV sleep again and show No signal if tuning hangs.
                 getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -165,7 +163,7 @@ public final class Input extends Activity {
      * channel scan instead of showing the input (seen on Fire OS 7 and 8 televisions).
      */
     private static boolean viewerIsLiveTv(ResolveInfo app) {
-        return app.activityInfo != null && AMAZON_LIVE_TV.equals(app.activityInfo.packageName);
+        return app.activityInfo != null && Catalog.LIVE_TV.equals(app.activityInfo.packageName);
     }
 
     @Override
@@ -186,30 +184,31 @@ public final class Input extends Activity {
 
         status = Ui.text(this, 20, Ui.TEXT, Ui.MEDIUM);
         status.setPadding(dp(28), dp(14), dp(28), dp(14));
-        GlassPanel statusPlate = new GlassPanel(this, -1);
-        statusPlate.style(Config.get(this).accent(), false);
-        statusPlate.deep();
-        statusPlate.overVideo();
-        statusPlate.addView(status);
-        statusPlate.setVisibility(View.GONE);
-        statusBox = statusPlate;
-        root.addView(statusPlate, new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER));
+        statusBox = plate(status);
+        statusBox.setVisibility(View.GONE);
+        root.addView(statusBox, new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER));
 
         name = Ui.text(this, 20, Ui.TEXT, Ui.MEDIUM);
         name.setText(getIntent().getCharSequenceExtra(EXTRA_NAME));
         name.setPadding(dp(24), dp(11), dp(24), dp(11));
-        // On smoked glass like the home screen's: the picture behind is video, so the glass does
-        // not bend it (that needs a still picture), it only tints and edges it with light.
+        nameBox = plate(name);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP | Gravity.START);
+        lp.setMargins(dp(56), dp(40), 0, 0);
+        root.addView(nameBox, lp);
+        setContentView(root);
+    }
+
+    /**
+     * On smoked glass like the home screen's: the picture behind is video, so the glass does
+     * not bend it (that needs a still picture), it only tints and edges it with light.
+     */
+    private View plate(TextView text) {
         GlassPanel plate = new GlassPanel(this, -1);
         plate.style(Config.get(this).accent(), false);
         plate.deep();
         plate.overVideo();
-        plate.addView(name);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP | Gravity.START);
-        lp.setMargins(dp(56), dp(40), 0, 0);
-        root.addView(plate, lp);
-        nameBox = plate;
-        setContentView(root);
+        plate.addView(text);
+        return plate;
     }
 
     @Override
@@ -220,7 +219,7 @@ public final class Input extends Activity {
         statusBox.setVisibility(View.GONE);
         showName();
         if (view == null || TextUtils.isEmpty(id)) {
-            status(getString(FAILED));
+            status(getString(R.string.input_failed));
             return;
         }
         ((AudioManager) getSystemService(Context.AUDIO_SERVICE))
@@ -230,7 +229,7 @@ public final class Input extends Activity {
             view.tune(id, TvContract.buildChannelUriForPassthroughInput(id));
         } catch (RuntimeException e) {
             Log.w("cleartv", "input tune " + id, e);
-            status(getString(FAILED));
+            status(getString(R.string.input_failed));
             return;
         }
         view.requestFocus();

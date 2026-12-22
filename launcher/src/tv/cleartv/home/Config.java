@@ -595,6 +595,11 @@ final class Config {
         save();
     }
 
+    /** Options › Glass › Full: the panes show the background bent and frosted. */
+    boolean glassy() {
+        return "full".equals(get(GLASS));
+    }
+
     synchronized int accent() {
         String v = values.get(ACCENT.key);
         if (v != null && v.startsWith("#")) {

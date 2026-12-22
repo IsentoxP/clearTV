@@ -28,7 +28,6 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -252,11 +251,6 @@ public final class Home extends Activity {
             strip.setClipToPadding(false);
             strip.setPadding(side, dp(app ? 16 : 6), side, dp(app ? 16 : 6));
             scroll = new DockScroll(Home.this);
-            scroll.setFocusable(false);
-            scroll.setHorizontalScrollBarEnabled(false);
-            scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-            scroll.setClipChildren(false);
-            scroll.setClipToPadding(false);
             scroll.addView(strip, new FrameLayout.LayoutParams(WRAP, WRAP));
             grid = new Grid(Home.this);
             grid.setPadding(dp(16), dp(16), dp(16), dp(16));
@@ -381,17 +375,7 @@ public final class Home extends Activity {
                 jobs.get(i).run();
                 Item it = first.get(i);
                 cardColor(it);
-                ui.post(() -> {
-                    if (isDestroyed()) return;
-                    for (Row row : new Row[] {apps, allApps}) {
-                        ViewGroup tiles = row.tiles();
-                        for (int j = 0; j < tiles.getChildCount(); j++) {
-                            View v = tiles.getChildAt(j);
-                            if (v instanceof Tile && ((Tile) v).item == it) v.invalidate();
-                        }
-                    }
-                    if (focusedItem() == it) focusBackground(it);
-                });
+                ui.post(() -> artReady(it));
             }
         });
         try {
@@ -427,15 +411,7 @@ public final class Home extends Activity {
                 final Bitmap wallBitmap = b;
                 ui.post(() -> {
                     if (isDestroyed() || !key.equals(wallKey)) return;
-                    if (wallApplied.compareAndSet(false, true)) {
-                        wall.setImageBitmap(wallBitmap);
-                        if (resumed) {
-                            wall.setAlpha(0f);
-                            wall.animate().alpha(1f).setDuration(260).start();
-                        } else {
-                            wall.setAlpha(1f);
-                        }
-                    }
+                    if (wallApplied.compareAndSet(false, true)) firstWall(wallBitmap);
                 });
                 s = walls.glass(this, b);
                 return new WallReady(key, bent, b, s);
@@ -450,6 +426,17 @@ public final class Home extends Activity {
                 });
             }
         });
+    }
+
+    /** The first picture: fades in when the screen is up already. */
+    private void firstWall(Bitmap b) {
+        wall.setImageBitmap(b);
+        if (resumed) {
+            wall.setAlpha(0f);
+            wall.animate().alpha(1f).setDuration(260).start();
+        } else {
+            wall.setAlpha(1f);
+        }
     }
 
     /** If the cached wallpaper + glass already finished during onCreate(), apply before Frame 1. */
@@ -531,7 +518,7 @@ public final class Home extends Activity {
         if (lastWokeAt != 0) handledWokeAt = lastWokeAt;
         Filter.wake(this);
         cfg.refresh();
-        Watch.daily(this);
+        Watch.daily(this, null);
         cfg.visited();
         if (cfg.version() != applied) apply();
         else background();
@@ -588,8 +575,7 @@ public final class Home extends Activity {
         } catch (NumberFormatException e) {
             minutes = 0;
         }
-        String id = cfg.get(Config.WAKE_INPUT, null);
-        if (minutes <= 0 || id == null || "home".equals(id) || "off".equals(id) || idlePaused()) return;
+        if (minutes <= 0 || wakeInputId() == null || idlePaused()) return;
         ui.postDelayed(idle, minutes * 60_000L);
     }
 
@@ -673,9 +659,15 @@ public final class Home extends Activity {
         if (resumed) openConfiguredInput("idle");
     }
 
-    private boolean openConfiguredInput(String why) {
+    /** The input set as {@code wake_input}, or null for none. */
+    private String wakeInputId() {
         String id = cfg.get(Config.WAKE_INPUT, null);
-        if (id == null || "home".equals(id) || "off".equals(id)) return false;
+        return "home".equals(id) || "off".equals(id) ? null : id;
+    }
+
+    private boolean openConfiguredInput(String why) {
+        String id = wakeInputId();
+        if (id == null) return false;
         Item match = null;
         for (Item it : Catalog.inputs(this, tv)) {
             if (it.id.equals(id)) {
@@ -1101,11 +1093,7 @@ public final class Home extends Activity {
         meter.setWords(getString(R.string.meter_title), getString(R.string.meter_free),
                 getString(R.string.meter_low));
         meter.setVisibility(View.GONE);
-        when.addView(greet);
-        when.addView(clock);
-        when.addView(date);
-        when.addView(weather);
-        when.addView(meter);
+        // headLook() fills it
         head.addView(when, new FrameLayout.LayoutParams(WRAP, WRAP));
         chipBar = new GlassPanel(this, -1);
         chipBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -1255,7 +1243,7 @@ public final class Home extends Activity {
     }
 
     private boolean glassy() {
-        return "full".equals(cfg.get(Config.GLASS));
+        return cfg.glassy();
     }
 
     /**
@@ -1415,13 +1403,7 @@ public final class Home extends Activity {
     /** Releases drawables of apps no longer shown in either apps section (#246). */
     private void dropHiddenArt() {
         java.util.Set<String> keep = new java.util.HashSet<>();
-        for (Row row : new Row[] {apps, allApps}) {
-            ViewGroup tiles = row.tiles();
-            for (int i = 0; i < tiles.getChildCount(); i++) {
-                View v = tiles.getChildAt(i);
-                if (v instanceof Tile) keep.add(((Tile) v).item.id);
-            }
-        }
+        for (Tile t : appTiles()) keep.add(t.item.id);
         for (Item it : apps.all) {
             if (!keep.contains(it.id)) {
                 it.banner = null;
@@ -1429,10 +1411,7 @@ public final class Home extends Activity {
                 it.plate = null;
                 it.mono = null;
                 it.monoSquare = false;
-                it.backgroundColor = 0;
-                it.colorRequested = false;
-                it.artRequested = false;
-                it.artLoaded = false;
+                resetItemArt(it);
             }
         }
     }
@@ -1595,18 +1574,25 @@ public final class Home extends Activity {
         io.execute(() -> {
             job.run();
             cardColor(it);
-            ui.post(() -> {
-                if (isDestroyed()) return;
-                for (Row row : new Row[] {apps, allApps}) {
-                    ViewGroup tiles = row.tiles();
-                    for (int i = 0; i < tiles.getChildCount(); i++) {
-                        View v = tiles.getChildAt(i);
-                        if (v instanceof Tile && ((Tile) v).item == it) v.invalidate();
-                    }
-                }
-                if (focusedItem() == it) focusBackground(it);
-            });
+            ui.post(() -> artReady(it));
         });
+    }
+
+    /** An app's art is there: draws its tiles again, and the background if it follows the focus. */
+    private void artReady(Item it) {
+        if (isDestroyed()) return;
+        for (Tile t : appTiles()) if (t.item == it) t.invalidate();
+        if (focusedItem() == it) focusBackground(it);
+    }
+
+    /** The tiles of both apps sections. */
+    private List<Tile> appTiles() {
+        List<Tile> out = new ArrayList<>();
+        for (Row row : new Row[] {apps, allApps}) {
+            ViewGroup tiles = row.tiles();
+            for (int i = 0; i < tiles.getChildCount(); i++) out.add((Tile) tiles.getChildAt(i));
+        }
+        return out;
     }
 
     /** An app without a banner gets a card in its icon's colour. Slow: on io. */
@@ -1647,7 +1633,7 @@ public final class Home extends Activity {
         if (color == targetColor) return;
         targetColor = color;
         stopColorAnimation();
-        if (Settings.Global.getFloat(getContentResolver(), "animator_duration_scale", 1f) == 0f) {
+        if (Ui.still(this)) {
             setAdaptiveColor(color);
             return;
         }
@@ -1867,7 +1853,7 @@ public final class Home extends Activity {
     private void fadeIn() {
         if (!fadePending) return;
         fadePending = false;
-        if (Settings.Global.getFloat(getContentResolver(), "animator_duration_scale", 1f) == 0f) return;
+        if (Ui.still(this)) return;
         scrollView.animate().cancel();
         scrollView.setAlpha(0f);
         scrollView.animate().alpha(1f).setDuration(300).withLayer()
@@ -1921,7 +1907,7 @@ public final class Home extends Activity {
                     if ("on".equals(cfg.get(Config.WEATHER))) weather.show(weatherNow, System.currentTimeMillis());
                 });
             });
-        } catch (java.util.concurrent.RejectedExecutionException e) {
+        } catch (RejectedExecutionException e) {
             weatherBusy = false;
         }
     }
@@ -2016,15 +2002,9 @@ public final class Home extends Activity {
                     if (picture && first) {
                         ui.post(() -> {
                             if (isDestroyed() || !key.equals(wallKey)) return;
-                            wall.setImageBitmap(b);
+                            firstWall(b);
                             // "Matching the background": a new photo's colour is known only now.
                             if (cfg.accent() != appliedAccent) ui.post(this::apply);
-                            if (resumed) {
-                                wall.setAlpha(0f);
-                                wall.animate().alpha(1f).setDuration(260).start();
-                            } else {
-                                wall.setAlpha(1f);
-                            }
                         });
                     }
                     source = walls.glass(this, b);
@@ -2122,7 +2102,7 @@ public final class Home extends Activity {
             m.append('\n').append(getString(R.string.shield_never));
         }
         Sheet sheet = new Sheet(this, getString(R.string.shield), m);
-        sheet.add(getString(R.string.shield_check), () -> Watch.run(this));
+        sheet.add(getString(R.string.shield_check), () -> Watch.run(this, true, null));
         if (s != null && !s.back.isEmpty()) {
             sheet.add(getString(R.string.shield_accept), () -> {
                 Watch.accept(this);

@@ -43,7 +43,7 @@ fi
 step "packages"
 if [[ -f $FROM/disabled-packages.txt ]] && confirm "Disable the packages that were disabled when the backup was made?"; then
   enabled=$(dev 'pm list packages -e' | tr -d '\r' | sed 's/^package://')
-  never_list=$(list_of "$(fos never-disable.txt)" | awk '{print $1}')
+  never_list=$(pkgs_of never-disable.txt)
   n=0
   while read -r p; do
     [[ -z $p ]] && continue

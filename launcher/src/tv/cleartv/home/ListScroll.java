@@ -112,10 +112,14 @@ final class ListScroll extends ScrollView implements GlassPanel.Settling {
     @Override
     public void draw(Canvas canvas) {
         int save = canvas.save();
-        canvas.clipRect(getScrollX() - getWidth(), getScrollY(),
-                getScrollX() + 2 * getWidth(), getScrollY() + getHeight());
+        clip(this, canvas);
         super.draw(canvas);
         canvas.restoreToCount(save);
+    }
+
+    static void clip(View v, Canvas canvas) {
+        int x = v.getScrollX(), y = v.getScrollY();
+        canvas.clipRect(x - v.getWidth(), y, x + 2 * v.getWidth(), y + v.getHeight());
     }
 
     private int range() {

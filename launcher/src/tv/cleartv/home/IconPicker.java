@@ -123,7 +123,7 @@ public final class IconPicker extends Activity {
             });
         }
         GlassPanel root = new GlassPanel(this, dp(34));
-        root.style(cfg.accent(), walls.key != null && "full".equals(cfg.get(Config.GLASS)));
+        root.style(cfg.accent(), walls.key != null && cfg.glassy());
         root.deep();
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(32), dp(24), dp(32), 0);

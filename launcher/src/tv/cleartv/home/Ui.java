@@ -7,6 +7,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.provider.Settings;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.View;
@@ -38,6 +39,11 @@ final class Ui {
         } catch (RuntimeException e) {
             Log.w("cleartv", "bundled font", e);
         }
+    }
+
+    /** Animations are switched off on the TV. A call into another process: not for every frame. */
+    static boolean still(Context c) {
+        return Settings.Global.getFloat(c.getContentResolver(), "animator_duration_scale", 1f) == 0f;
     }
 
     static int dp(Context c, float v) {

@@ -60,11 +60,7 @@ step "download"
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/cleartv-yt.XXXXXX") || die "could not create a temp dir"
 trap 'rm -rf "$WORK"' EXIT
 APK=$WORK/smarttube.apk
-fetch "$APK" "$APK_URL" || die "could not download $APK_URL"
-if command -v sha256sum >/dev/null; then got=$(sha256sum "$APK" | awk '{print $1}')
-else got=$(shasum -a 256 "$APK" | awk '{print $1}'); fi
-[[ $got == "$APK_SHA256" ]] || die "checksum mismatch for $APK_URL (got $got) — not installing"
-note "checksum ok"
+fetch_checked "$APK" "$APK_URL" "$APK_SHA256"
 
 step "app"
 installed_code() { dev "dumpsys package $PKG" | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1; }

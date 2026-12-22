@@ -1,9 +1,7 @@
 package tv.cleartv.home;
 
 import android.app.AlarmManager;
-import android.app.PendingIntent;
 import android.content.Context;
-import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.SystemClock;
 import android.provider.Settings;
@@ -50,9 +48,8 @@ final class Adb {
         if (alarms == null) return;
         long now = SystemClock.elapsedRealtime();
         for (int i = 0; i < AGAIN_MS.length; i++) {
-            PendingIntent pi = PendingIntent.getBroadcast(app, 10 + i,
-                    new Intent(ACTION).setClass(app, AlarmReceiver.class), PendingIntent.FLAG_UPDATE_CURRENT);
-            alarms.set(AlarmManager.ELAPSED_REALTIME, now + AGAIN_MS[i], pi);
+            alarms.set(AlarmManager.ELAPSED_REALTIME, now + AGAIN_MS[i],
+                    AlarmReceiver.pending(app, 10 + i, ACTION));
         }
     }
 

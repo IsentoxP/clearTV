@@ -6,7 +6,6 @@ import android.animation.ObjectAnimator;
 import android.animation.PropertyValuesHolder;
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Outline;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
@@ -23,7 +22,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -227,7 +225,8 @@ final class Hero extends FrameLayout {
         refreshDots();
         try {
             io.execute(() -> {
-                final Bitmap b = decode(e.file, w, h);
+                // without alpha: half the memory of a full-colour bitmap
+                final Bitmap b = Walls.decode(e.file, w, h, 440, 4, Bitmap.Config.RGB_565);
                 ui.post(() -> {
                     if (g == generation && !entries.isEmpty()) present(b, animate);
                 });
@@ -340,29 +339,6 @@ final class Hero extends FrameLayout {
         for (int i = 0; i < dots.getChildCount(); i++) {
             boolean on = i == index;
             dots.getChildAt(i).setBackground(Ui.round(on ? 0xFFFFFFFF : 0x55FFFFFF, dp(4)));
-        }
-    }
-
-    /** Decodes at about the size shown, without alpha: half the memory of a full-colour bitmap. */
-    private static Bitmap decode(File f, int w, int h) {
-        BitmapFactory.Options o = new BitmapFactory.Options();
-        o.inJustDecodeBounds = true;
-        BitmapFactory.decodeFile(f.getPath(), o);
-        if (o.outWidth <= 0 || o.outHeight <= 0) return null;
-        int maxDim = Math.max(4096, Math.max(w, h) * 2);
-        long maxPixels = (long) Math.max(w, 1920) * Math.max(h, 440) * 4L;
-        o.inSampleSize = 1;
-        while ((o.outWidth / (o.inSampleSize * 2) >= w && o.outHeight / (o.inSampleSize * 2) >= h)
-                || o.outWidth / o.inSampleSize > maxDim || o.outHeight / o.inSampleSize > maxDim
-                || (long) (o.outWidth / o.inSampleSize) * (o.outHeight / o.inSampleSize) > maxPixels) {
-            o.inSampleSize *= 2;
-        }
-        o.inJustDecodeBounds = false;
-        o.inPreferredConfig = Bitmap.Config.RGB_565;
-        try {
-            return BitmapFactory.decodeFile(f.getPath(), o);
-        } catch (OutOfMemoryError e) {
-            return null;
         }
     }
 

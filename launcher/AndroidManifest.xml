@@ -74,7 +74,7 @@
             android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|uiMode" />
 
-        <!-- Art mode as the screensaver, chosen over adb (launcher/README.md, Kunstmodus):
+        <!-- Art mode as the screensaver, chosen over adb (launcher/README.md, Art mode):
              Fire OS lists only Amazon's own screensaver in its menu. -->
         <service
             android:name=".ArtDream"

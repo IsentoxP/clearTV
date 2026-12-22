@@ -11,9 +11,9 @@ load_conf
 # Everything debloat.sh or youtube.sh may have switched off, under any answers.
 restore_list() {
   {
-    list_of "$(fos packages.txt)"
-    list_of "$(fos alexa.txt)"
-    list_of "$(fos user-apps.txt)"
+    pkgs_of packages.txt
+    pkgs_of alexa.txt
+    pkgs_of user-apps.txt
     printf '%s\n' $REMOVE_EXTRA com.amazon.firetv.youtube
   } | awk 'NF {print $1}' | awk '!seen[$0]++'
 }
@@ -43,8 +43,7 @@ restore_value() {
 }
 
 step "packages"
-pkg_uids=$(dev 'pm list packages -U' | tr -d '\r')
-uid_from_list() { awk -v p="package:$1" '$1 == p { sub(/^uid:/, "", $2); print $2; exit }' <<<"$pkg_uids"; }
+load_uids
 cleared=""
 for p in $(restore_list); do
   uid=$(uid_from_list "$p")
@@ -78,7 +77,7 @@ done
 # (com.amazon.firebat is Prime Video), so the loop above no longer reaches them.
 step "never-disable packages left disabled"
 off=$(dev 'pm list packages -d' | sed 's/^package://' | tr -d '\r')
-for p in $(list_of "$(fos never-disable.txt)" | awk '{print $1}'); do
+for p in $(pkgs_of never-disable.txt); do
   grep -qxF -- "$p" <<<"$off" || continue
   b=$(acmd pm enable --user 0 "$p" | head -1 | tr -d '\r')
   printf '  %-46s %s\n' "$p" "${b:-no output}"
@@ -98,7 +97,7 @@ fi
 step "packages that were only starved"
 starved=$(
   {
-    list_of "$(fos protected.txt)" | awk '{print $1}'
+    pkgs_of protected.txt
     [[ -f $REPORT/debloat.txt ]] && awk -F'\t' 'NF && $1 != "" {print $1}' "$REPORT/debloat.txt"
   } | awk '!seen[$0]++'
 )

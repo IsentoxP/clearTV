@@ -5,7 +5,6 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
@@ -262,10 +261,11 @@ final class ArtView extends FrameLayout implements SurfaceHolder.Callback {
             shown.recycle();
             shown = null;
         }
-        int step = pending == 0 ? 1 : pending;
         for (int tried = 0; tried < n; tried++) {
-            index = index < 0 ? 0 : ((index + (tried == 0 ? step : (step > 0 ? 1 : -1))) % n + n) % n;
-            shown = decode(new File(dir, works.get(index)[0]));
+            index = index < 0 ? 0 : ((index + (tried == 0 ? pending : (pending > 0 ? 1 : -1))) % n + n) % n;
+            // no more than the panel needs: a 4K picture whole on a 4K panel
+            shown = Walls.decode(new File(dir, works.get(index)[0]), panelW, panelH, 1080, 2,
+                    Bitmap.Config.ARGB_8888);
             if (shown != null) break;
         }
         paint();
@@ -309,29 +309,6 @@ final class ArtView extends FrameLayout implements SurfaceHolder.Callback {
         });
         a.start();
         return a;
-    }
-
-    /** Decoded at no more than the panel needs: a 4K picture whole on a 4K panel. */
-    private Bitmap decode(File f) {
-        BitmapFactory.Options o = new BitmapFactory.Options();
-        o.inJustDecodeBounds = true;
-        BitmapFactory.decodeFile(f.getPath(), o);
-        if (o.outWidth <= 0 || o.outHeight <= 0) return null;
-        int maxDim = Math.max(4096, Math.max(panelW, panelH) * 2);
-        long maxPixels = (long) Math.max(panelW, 1920) * Math.max(panelH, 1080) * 2L;
-        int sample = 1;
-        while ((o.outWidth / (sample * 2) >= panelW && o.outHeight / (sample * 2) >= panelH)
-                || o.outWidth / sample > maxDim || o.outHeight / sample > maxDim
-                || (long) (o.outWidth / sample) * (o.outHeight / sample) > maxPixels) {
-            sample *= 2;
-        }
-        o.inJustDecodeBounds = false;
-        o.inSampleSize = sample;
-        try {
-            return BitmapFactory.decodeFile(f.getPath(), o);
-        } catch (OutOfMemoryError e) {
-            return null;
-        }
     }
 
     /** The middle of the painting at the panel's proportions: 16:9 pictures are used whole. */

@@ -14,8 +14,7 @@ step "network policy"
 note "data saver on, then a blacklist entry per protected package"
 acmd cmd netpolicy set restrict-background true >/dev/null
 
-pkg_uids=$(dev 'pm list packages -U' | tr -d '\r')
-uid_from_list() { awk -v p="package:$1" '$1 == p { sub(/^uid:/, "", $2); print $2; exit }' <<<"$pkg_uids"; }
+load_uids
 present_protected=""
 cmds=""
 for p in $(list_of "$(fos protected.txt)"); do

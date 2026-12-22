@@ -14,7 +14,6 @@ import android.view.View;
 
 /** One built-in picture in the strip of Options › Picture: a small rounded view of it, its name below. */
 final class SceneTile extends View implements GlassPanel.Target {
-    final String scene;
     private final String name;
     private final boolean current;
     private final int w, h, labelH;
@@ -25,9 +24,8 @@ final class SceneTile extends View implements GlassPanel.Target {
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
 
     /** {@code current}: the picture in use, marked with a tick. */
-    SceneTile(Context c, String scene, String name, boolean current) {
+    SceneTile(Context c, String name, boolean current) {
         super(c);
-        this.scene = scene;
         this.name = name;
         this.current = current;
         w = Ui.dp(c, 144);

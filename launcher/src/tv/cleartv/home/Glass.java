@@ -27,15 +27,11 @@ final class Glass {
         final int w, h;
         final int[] clear, frost;
 
-        private Source(int w, int h, int[] clear, int[] frost) {
+        Source(int w, int h, int[] clear, int[] frost) {
             this.w = w;
             this.h = h;
             this.clear = clear;
             this.frost = frost;
-        }
-
-        static Source fromCache(int w, int h, int[] clear, int[] frost) {
-            return new Source(w, h, clear, frost);
         }
 
         /**
@@ -44,15 +40,7 @@ final class Glass {
          */
         static Source of(Bitmap picture, int screenW, int screenH, int dim) {
             int w = Math.max(1, screenW / SCALE), h = Math.max(1, screenH / SCALE);
-            int[] clear = pixels(picture, w, h);
-            if (dim > 0) {
-                int keep = 256 * (100 - dim) / 100;
-                for (int i = 0; i < clear.length; i++) {
-                    int c = clear[i];
-                    clear[i] = 0xFF000000 | ((c >> 16 & 255) * keep >> 8) << 16
-                            | ((c >> 8 & 255) * keep >> 8) << 8 | (c & 255) * keep >> 8;
-                }
-            }
+            int[] clear = pixels(picture, w, h, dim);
             int[] frost = clear.clone();
             int[] spare = new int[frost.length];
             for (int i = 0; i < 3; i++) {
@@ -65,19 +53,11 @@ final class Glass {
         /** A source that is soft already (Aurora), used as it is. */
         static Source soft(Bitmap picture, int screenW, int screenH, int dim) {
             int w = Math.max(1, screenW / SCALE), h = Math.max(1, screenH / SCALE);
-            int[] px = pixels(picture, w, h);
-            int keep = 256 * (100 - dim) / 100;
-            if (dim > 0) {
-                for (int i = 0; i < px.length; i++) {
-                    int c = px[i];
-                    px[i] = 0xFF000000 | ((c >> 16 & 255) * keep >> 8) << 16
-                            | ((c >> 8 & 255) * keep >> 8) << 8 | (c & 255) * keep >> 8;
-                }
-            }
+            int[] px = pixels(picture, w, h, dim);
             return new Source(w, h, px, px);
         }
 
-        private static int[] pixels(Bitmap picture, int w, int h) {
+        private static int[] pixels(Bitmap picture, int w, int h, int dim) {
             Bitmap small = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             Canvas c = new Canvas(small);
             c.drawColor(0xFF000000);
@@ -96,6 +76,14 @@ final class Glass {
             int[] px = new int[w * h];
             small.getPixels(px, 0, w, 0, 0, w, h);
             small.recycle();
+            if (dim > 0) {
+                int keep = 256 * (100 - dim) / 100;
+                for (int i = 0; i < px.length; i++) {
+                    int p = px[i];
+                    px[i] = 0xFF000000 | ((p >> 16 & 255) * keep >> 8) << 16
+                            | ((p >> 8 & 255) * keep >> 8) << 8 | (p & 255) * keep >> 8;
+                }
+            }
             return px;
         }
 

@@ -11,11 +11,16 @@ need_device
 load_conf
 
 fail=0
+# One line of the report: status, name, text. A FAIL makes the whole run fail.
+row() {
+  printf '%-10s %-38s %s\n' "$@"
+  if [[ $1 == FAIL ]]; then fail=1; fi
+}
 printf '\n%-10s %-38s %s\n' '' host result
 printf '%-10s %-38s %s\n' '----------' '--------------------------------------' '----------------------'
 
 if [[ $DNSFILTER == 0 ]]; then
-  printf '%-10s %-38s %s\n' skip dns "DNSFILTER=0, not checked"
+  row skip dns "DNSFILTER=0, not checked"
 else
   # Ping all allowed + blocked hosts in parallel in one adb shell roundtrip, then
   # check allowed first so NXDOMAIN only counts as blocked when the resolver is alive.
@@ -31,25 +36,25 @@ else
     line=$(ping_line "$h")
     case $line in
       *0.0.0.0*|*127.0.0.1*)
-        allowed_rows="${allowed_rows}$(printf '%-10s %-38s %s\n' FAIL "$h" 'WRONGLY BLOCKED')"$'\n'; fail=1 ;;
+        allowed_rows="${allowed_rows}$(row FAIL "$h" 'WRONGLY BLOCKED')"$'\n'; fail=1 ;;
       *"unknown host"*|*"not known"*|*"cannot resolve"*|"")
-        allowed_rows="${allowed_rows}$(printf '%-10s %-38s %s\n' FAIL "$h" 'no answer')"$'\n'; fail=1 ;;
+        allowed_rows="${allowed_rows}$(row FAIL "$h" 'no answer')"$'\n'; fail=1 ;;
       *)
-        allowed_rows="${allowed_rows}$(printf '%-10s %-38s %s\n' ok "$h" 'resolves')"$'\n'; resolver=1 ;;
+        allowed_rows="${allowed_rows}$(row ok "$h" 'resolves')"$'\n'; resolver=1 ;;
     esac
   done
 
   for h in $blocked_hosts; do
     line=$(ping_line "$h")
     case $line in
-      *0.0.0.0*|*127.0.0.1*) printf '%-10s %-38s %s\n' ok "$h" 'blocked' ;;
+      *0.0.0.0*|*127.0.0.1*) row ok "$h" 'blocked' ;;
       *"unknown host"*|*"not known"*|*"cannot resolve"*|"")
         if [[ $resolver == 1 ]]; then
-          printf '%-10s %-38s %s\n' ok "$h" 'blocked (NXDOMAIN)'
+          row ok "$h" 'blocked (NXDOMAIN)'
         else
-          printf '%-10s %-38s %s\n' FAIL "$h" 'no answer from the resolver'; fail=1
+          row FAIL "$h" 'no answer from the resolver'
         fi ;;
-      *) printf '%-10s %-38s %s\n' FAIL "$h" 'NOT BLOCKED'; fail=1 ;;
+      *) row FAIL "$h" 'NOT BLOCKED' ;;
     esac
   done
   printf '%s' "$allowed_rows"
@@ -65,7 +70,7 @@ else
     sed -n 's/^min_futurity=//p' | head -1)
 fi
 if [[ $LAUNCHER == 0 ]]; then
-  printf '%-10s %-38s %s\n' skip home "LAUNCHER=0, not checked"
+  row skip home "LAUNCHER=0, not checked"
 else
   # An enabled setting can outlive the process/binding. Check the current user's
   # exact component AND the live bound-service section, without sending HOME.
@@ -90,18 +95,18 @@ else
       esac ;;
   esac
   case $hook in
-    bound) printf '%-10s %-38s %s\n' ok home "bound, front is ${home:-unknown}" ;;
+    bound) row ok home "bound, front is ${home:-unknown}" ;;
     unbound)
-      printf '%-10s %-38s %s\n' FAIL home "enabled but not bound; see docs/TROUBLESHOOTING.md"; fail=1 ;;
+      row FAIL home "enabled but not bound; see docs/TROUBLESHOOTING.md" ;;
     disabled)
-      printf '%-10s %-38s %s\n' FAIL home "hook disabled (front: ${home:-unknown}, wakefulness: ${wake:-?})"; fail=1 ;;
-    *) printf '%-10s %-38s %s\n' FAIL home "cannot verify accessibility binding; inspect dumpsys accessibility"; fail=1 ;;
+      row FAIL home "hook disabled (front: ${home:-unknown}, wakefulness: ${wake:-?})" ;;
+    *) row FAIL home "cannot verify accessibility binding; inspect dumpsys accessibility" ;;
   esac
   if [[ $futurity == 0 ]]; then
-    printf '%-10s %-38s %s\n' ok home-speed "min_futurity=0"
+    row ok home-speed "min_futurity=0"
   else
     # Without it HOME still works, but Amazon's home shows for 5 s first.
-    printf '%-10s %-38s %s\n' FAIL home-speed "min_futurity=0 missing; re-run launcher.sh"; fail=1
+    row FAIL home-speed "min_futurity=0 missing; re-run launcher.sh"
   fi
   # A bound accessibility service proves nothing about the swap: on Fire OS 8 the
   # launch can be refused by the background-activity-start rule even when the
@@ -117,7 +122,7 @@ else
     sleep 1
   done
   if [[ -z $away || $away == tv.cleartv.home/* ]]; then
-    printf '%-10s %-38s %s\n' skip home-key "could not leave the home screen; press HOME to check"
+    row skip home-key "could not leave the home screen; press HOME to check"
   else
     dev 'input keyevent KEYCODE_HOME' >/dev/null 2>&1 || true
     # Amazon's home can show first while the swap is under way.
@@ -127,20 +132,20 @@ else
       [[ $landed == tv.cleartv.home/* ]] && break
     done
     case $landed in
-      tv.cleartv.home/*) printf '%-10s %-38s %s\n' ok home-key "HOME lands on $landed" ;;
-      *) printf '%-10s %-38s %s\n' FAIL home-key "HOME lands on ${landed:-unknown}"; fail=1 ;;
+      tv.cleartv.home/*) row ok home-key "HOME lands on $landed" ;;
+      *) row FAIL home-key "HOME lands on ${landed:-unknown}" ;;
     esac
   fi
 fi
 
 off=$(dev 'pm list packages -d' | tr -d '\r')
-printf '%-10s %-38s %s\n' packages "" "$(printf '%s\n' "$off" | grep -c '^package:') disabled"
+row packages "" "$(printf '%s\n' "$off" | grep -c '^package:') disabled"
 
 # A Fire OS update can switch a disabled package back on or put an ad-tracking
 # setting back to Amazon's default, and nothing on the TV says so.
 installed=$(dev 'pm list packages' | tr -d '\r')
-never_list=$(list_of "$(fos never-disable.txt)" | awk '{print $1}')
-protected_list=$(list_of "$(fos protected.txt)" | awk '{print $1}')
+never_list=$(pkgs_of never-disable.txt)
+protected_list=$(pkgs_of protected.txt)
 back=""
 for p in $(cleanup_list); do
   grep -qxF "$p" <<<"$never_list" && continue
@@ -152,7 +157,7 @@ for p in $(cleanup_list); do
   back="$back $p"
 done
 if [[ -n $back ]]; then
-  printf '%-10s %-38s %s\n' warn packages "enabled again:$back; run debloat.sh"
+  row warn packages "enabled again:$back; run debloat.sh"
 fi
 
 # Older lists disabled packages now on never-disable.txt, Prime Video's among them (#175).
@@ -165,7 +170,7 @@ for p in $never_list; do
   needed="$needed $p"
 done
 if [[ -n $needed ]]; then
-  printf '%-10s %-38s %s\n' warn packages "off, but the TV needs them:$needed; run debloat.sh"
+  row warn packages "off, but the TV needs them:$needed; run debloat.sh"
 fi
 
 current=$(dev 'settings list secure | sed "s/^/secure /"; settings list global | sed "s/^/global /"' | tr -d '\r')
@@ -176,43 +181,43 @@ while read -r ns key value; do
   [[ $now == "$value" ]] || reset="$reset $key=${now:-unset}"
 done < <(list_of "$(fos settings.txt)")
 if [[ -n $reset ]]; then
-  printf '%-10s %-38s %s\n' warn settings "back to Amazon's values:$reset; run debloat.sh"
+  row warn settings "back to Amazon's values:$reset; run debloat.sh"
 else
-  printf '%-10s %-38s %s\n' ok settings "$checked privacy settings as set"
+  row ok settings "$checked privacy settings as set"
 fi
 
 # lockdown.sh's Data Saver is what keeps the protected packages off metered networks.
 case $(dev 'cmd netpolicy get restrict-background' | tr -d '\r') in
-  *disabled*) printf '%-10s %-38s %s\n' warn data-saver "off, so protected packages use data freely; run lockdown.sh" ;;
-  *enabled*) printf '%-10s %-38s %s\n' ok data-saver "on" ;;
-  *) printf '%-10s %-38s %s\n' skip data-saver "could not read it" ;;
+  *disabled*) row warn data-saver "off, so protected packages use data freely; run lockdown.sh" ;;
+  *enabled*) row ok data-saver "on" ;;
+  *) row skip data-saver "could not read it" ;;
 esac
 dream=$(dream_package)
 if [[ -n $dream ]] && grep -qxF -- "package:$dream" <<<"$off"; then
-  printf '%-10s %-38s %s\n' warn screensaver "$dream is disabled, so the TV sleeps at the timeout; run debloat.sh"
+  row warn screensaver "$dream is disabled, so the TV sleeps at the timeout; run debloat.sh"
 fi
 
 # The launcher on the TV can be older than the release this repo ships. Releases
 # up to 1.2 let the TV sleep while an HDMI picture was up (a passthrough input
 # counts as no activity), and nothing else on the TV says so.
 if [[ $LAUNCHER == 0 ]]; then
-  printf '%-10s %-38s %s\n' skip launcher "LAUNCHER=0, not checked"
+  row skip launcher "LAUNCHER=0, not checked"
 else
   have=$(dev 'dumpsys package tv.cleartv.home' | sed -n 's/.*versionName=\([0-9][0-9.]*\).*/\1/p' | head -1)
   want=$(sed -n 's/^VERSION=//p' "$ROOT/launcher/version.env" 2>/dev/null | head -1)
   if [[ -z $have ]]; then
-    printf '%-10s %-38s %s\n' skip launcher "clearTV home not installed"
+    row skip launcher "clearTV home not installed"
   elif [[ -z $want || $have == "$want" ]]; then
-    printf '%-10s %-38s %s\n' ok launcher "installed ${have}"
+    row ok launcher "installed ${have}"
   elif [[ $(printf '%s\n%s\n' "$have" "$want" | sort -t. -k1,1n -k2,2n -k3,3n | head -1) == "$have" ]]; then
-    printf '%-10s %-38s %s\n' FAIL launcher "installed ${have}, release is ${want}; run ./scripts/launcher.sh -y"; fail=1
+    row FAIL launcher "installed ${have}, release is ${want}; run ./scripts/launcher.sh -y"
   else
-    printf '%-10s %-38s %s\n' ok launcher "installed ${have} (newer than ${want})"
+    row ok launcher "installed ${have} (newer than ${want})"
   fi
 fi
 
 if [[ $DNSFILTER == 0 ]]; then
-  printf '%-10s %-38s %s\n' skip filter "not installed by choice"
+  row skip filter "not installed by choice"
 else
   pdir=/sdcard/Android/data/dnsfilter.android/files/PersonalDNSFilter
   n=$(dev "grep -c . $pdir/FILTERHOSTS.TXT 2>/dev/null" | tr -d '\r')
@@ -230,20 +235,19 @@ else
     }')
   if [[ $SDK -ge 30 ]] && ! [[ ${n:-0} -gt 0 ]] 2>/dev/null; then
     # Android 11 hides Android/data from adb; the blocked-host lookups above are the proof.
-    printf '%-10s %-38s %s\n' skip filter "list not readable over adb on $(fireos_name); see the DNS checks"
+    row skip filter "list not readable over adb on $(fireos_name); see the DNS checks"
   elif [[ ${own:-0} -gt 0 ]]; then
-    printf '%-10s %-38s %s\n' FAIL filter "${n:-?} entries from $own list(s) personalDNSfilter downloads itself, not clearTV's; run dnsfilter.sh"
-    fail=1
+    row FAIL filter "${n:-?} entries from $own list(s) personalDNSfilter downloads itself, not clearTV's; run dnsfilter.sh"
   elif [[ ${n:-0} -gt 0 ]] 2>/dev/null; then
-    printf '%-10s %-38s %s entries\n' ok filter "$n"
+    row ok filter "$n entries"
   else
-    printf '%-10s %-38s %s\n' FAIL filter "missing or empty"; fail=1
+    row FAIL filter "missing or empty"
   fi
   vpn=$(dev 'settings get secure always_on_vpn_app' | tr -d '\r')
   if ! present dnsfilter.android; then
     # Every VPN app gets a tunN, so a live tunnel proves nothing by itself: a
     # Surfshark or NordVPN tunnel used to be reported here as the filter.
-    printf '%-10s %-38s %s\n' FAIL vpn "personalDNSfilter is not installed; set DNSFILTER=0 if a router filters DNS"; fail=1
+    row FAIL vpn "personalDNSfilter is not installed; set DNSFILTER=0 if a router filters DNS"
   else
     # At least one Fire OS 7 build (7.7.1.3 / PS7713) forgets always_on_vpn_app at
     # boot. The network's owner uid survives that, so match it against the filter's
@@ -253,13 +257,13 @@ else
     vpn_uid=$(dev 'dumpsys connectivity' | grep -m1 'type: VPN' | sed -n 's/.*Uid: \([0-9][0-9]*\).*/\1/p')
     tunif=$(dev 'ip addr show' | sed -n 's/^[0-9]*: \(tun[0-9]*\):.*UP.*/\1/p' | head -1)
     if [[ -n $filter_uid && $vpn_uid == "$filter_uid" ]]; then
-      printf '%-10s %-38s %s\n' ok vpn "${tunif:-VPN} owned by uid $vpn_uid (personalDNSfilter)"
+      row ok vpn "${tunif:-VPN} owned by uid $vpn_uid (personalDNSfilter)"
     elif [[ -z $vpn_uid && $vpn == dnsfilter.android ]]; then
-      printf '%-10s %-38s %s\n' ok vpn "$vpn (always-on)"
+      row ok vpn "$vpn (always-on)"
     elif [[ -n $tunif ]]; then
-      printf '%-10s %-38s %s\n' FAIL vpn "$tunif belongs to another VPN (uid ${vpn_uid:-?}, filter uid ${filter_uid:-?})"; fail=1
+      row FAIL vpn "$tunif belongs to another VPN (uid ${vpn_uid:-?}, filter uid ${filter_uid:-?})"
     else
-      printf '%-10s %-38s %s\n' FAIL vpn "${vpn:-unset}; no tun interface up; open personalDNSfilter once, then reboot"; fail=1
+      row FAIL vpn "${vpn:-unset}; no tun interface up; open personalDNSfilter once, then reboot"
     fi
   fi
 fi

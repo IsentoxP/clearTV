@@ -117,7 +117,7 @@ final class Walls {
         try {
             Bitmap b;
             if (file != null) {
-                b = decode(file, m.widthPixels, m.heightPixels);
+                b = decode(file, m.widthPixels, m.heightPixels, 1080, 2, Bitmap.Config.ARGB_8888);
             } else {
                 b = picture(c, m.widthPixels, m.heightPixels, 1);
             }
@@ -266,7 +266,7 @@ final class Walls {
                 in.readFully(raw);
                 int[] frost = new int[n];
                 ByteBuffer.wrap(raw).asIntBuffer().get(frost);
-                return Glass.Source.fromCache(w, h, clear, frost);
+                return new Glass.Source(w, h, clear, frost);
             } catch (IOException | RuntimeException | OutOfMemoryError e) {
                 return null;
             }
@@ -322,13 +322,17 @@ final class Walls {
         }
     }
 
-    private static Bitmap decode(File f, int w, int h) {
+    /**
+     * A picture file at about {@code w}x{@code h}, and never more than {@code screens} times that
+     * many pixels ({@code minH}: the height counted at least). Null when it cannot be read.
+     */
+    static Bitmap decode(File f, int w, int h, int minH, long screens, Bitmap.Config config) {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(f.getPath(), o);
         if (o.outWidth <= 0 || o.outHeight <= 0) return null;
         int maxDim = Math.max(4096, Math.max(w, h) * 2);
-        long maxPixels = (long) Math.max(w, 1920) * Math.max(h, 1080) * 2L;
+        long maxPixels = (long) Math.max(w, 1920) * Math.max(h, minH) * screens;
         o.inSampleSize = 1;
         while ((o.outWidth / (o.inSampleSize * 2) >= w && o.outHeight / (o.inSampleSize * 2) >= h)
                 || o.outWidth / o.inSampleSize > maxDim || o.outHeight / o.inSampleSize > maxDim
@@ -336,6 +340,7 @@ final class Walls {
             o.inSampleSize *= 2;
         }
         o.inJustDecodeBounds = false;
+        o.inPreferredConfig = config;
         try {
             return BitmapFactory.decodeFile(f.getPath(), o);
         } catch (OutOfMemoryError e) {

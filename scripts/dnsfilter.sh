@@ -44,7 +44,6 @@ GW=$(gateway)
 step "plan"
 note "filter         personalDNSfilter, runs as a local VPN on the TV"
 note "gateway        $GW (put inside the tunnel so apps cannot bypass the filter)"
-ROUTES=$GW
 note "list           HaGeZi Amazon trackers + data/blocklists/extra-hosts.txt"
 upstream=$(fallback_dns) || exit 1
 if [[ -n $upstream ]]; then
@@ -74,6 +73,11 @@ else
   note "$(grep -c . "$LIST") entries"
 fi
 
+set_always_on() {
+  if [[ $FILTER_ALWAYS_ON == 0 ]]; then acmd settings delete secure always_on_vpn_app >/dev/null
+  else acmd settings put secure always_on_vpn_app $PKG >/dev/null; fi
+}
+
 step "app"
 app_version() { dev "dumpsys package $PKG" | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1; }
 have=""
@@ -87,11 +91,7 @@ elif [[ $DRY_RUN == 0 && -n $have && $have -gt $APK_VERSION ]]; then
   # app's own setup. A newer build the owner installed stays (#238).
   note "personalDNSfilter $have is newer than the pinned $APK_VERSION; keeping it"
 elif [[ $DRY_RUN == 0 ]]; then
-  fetch "$APK" "$APK_URL" || die "could not download $APK_URL"
-  if command -v sha256sum >/dev/null; then got=$(sha256sum "$APK" | awk '{print $1}')
-  else got=$(shasum -a 256 "$APK" | awk '{print $1}'); fi
-  [[ $got == "$APK_SHA256" ]] || die "checksum mismatch for $APK_URL (got $got) — not installing"
-  note "checksum ok"
+  fetch_checked "$APK" "$APK_URL" "$APK_SHA256"
   out=$("$ADB" -s "$SERIAL" install -r "$APK" 2>&1 | tail -1)
   printf '  %s\n' "$out"
   # Replacing an app that holds the VPN can cut adb off before it prints Success, so the
@@ -133,7 +133,7 @@ if [[ $DRY_RUN == 0 ]]; then
     -e 's|^previousAutoUpdateURL = .*|previousAutoUpdateURL = |' \
     -e 's|^detectDNS = .*|detectDNS = false|' \
     -e "s|^fallbackDNS = .*|fallbackDNS = $fb|" \
-    -e "s|^routeIPs =.*|routeIPs = $ROUTES|" \
+    -e "s|^routeIPs =.*|routeIPs = $GW|" \
     -e 's|^routeUnderlyingDNS = .*|routeUnderlyingDNS = false|' \
     -e 's|^showInitialInfoPopUp = .*|showInitialInfoPopUp = false|' \
     -e 's|^reloadIntervalDays = .*|reloadIntervalDays = 3650|' \
@@ -156,7 +156,7 @@ if [[ $DRY_RUN == 0 ]]; then
   done
   grep -Fqx "androidAppWhiteList = ${WHITELIST:-<none>}" "$CONF_OUT" ||
     die "config template changed upstream (androidAppWhiteList did not take)"
-  grep -Fqx "routeIPs = $ROUTES" "$CONF_OUT" ||
+  grep -Fqx "routeIPs = $GW" "$CONF_OUT" ||
     die "config template changed upstream (routeIPs did not take) — update scripts/dnsfilter.sh"
   if [[ -n $upstream ]]; then
     grep -Fqx "fallbackDNS = $fb" "$CONF_OUT" ||
@@ -258,7 +258,7 @@ configure_in_app() {
   name=cleartv-blocklist-$(date +%s).txt
   push_to_media "$name" || { note "could not put the list in $MEDIA"; return 1; }
   entries=$(grep -c . "$LIST")
-  lines=("detectDNS = false" "fallbackDNS = ${upstream:-[$GW]::53::UDP}" "routeIPs = $ROUTES"
+  lines=("detectDNS = false" "fallbackDNS = ${upstream:-[$GW]::53::UDP}" "routeIPs = $GW"
     "routeUnderlyingDNS = false" "reloadIntervalDays = 3650" "filterHostsFile = FILTERHOSTS.TXT"
     "filterAutoUpdateURL = file:///storage/emulated/0/Android/media/$PKG/$name"
     "filterAutoUpdateURL_IDs = cleartv" "filterAutoUpdateURL_categories = cleartv"
@@ -330,7 +330,7 @@ configure_in_app() {
 manual_steps() {
   adb_reconnect
   push_to_media "${SAVED_LIST:-cleartv-blocklist.txt}" || die "push to $MEDIA failed"
-  if [[ ${FILTER_ALWAYS_ON:-1} == 0 ]]; then acmd settings delete secure always_on_vpn_app >/dev/null; else acmd settings put secure always_on_vpn_app $PKG >/dev/null; fi
+  set_always_on
   step "one manual step ($(fireos_name) hides the app's files from adb)"
   if [[ -n $SAVED_LIST ]]; then
     note "the settings are saved in personalDNSfilter and point at the list; it only has to load it:"
@@ -421,7 +421,7 @@ if [[ $DRY_RUN == 0 && $restored == 0 ]]; then
     || die "push of additionalHosts.txt failed"
 fi
 
-if [[ ${FILTER_ALWAYS_ON:-1} == 0 ]]; then acmd settings delete secure always_on_vpn_app >/dev/null; else acmd settings put secure always_on_vpn_app $PKG >/dev/null; fi
+set_always_on
 
 if [[ $DRY_RUN == 1 ]]; then
   note "[dry-run] reboot, then check that blocked hosts answer 0.0.0.0"

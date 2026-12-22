@@ -150,7 +150,7 @@ final class Slate {
         return EXP[i] + (EXP[i + 1] - EXP[i]) * t;
     }
 
-    private static int channel(float c, float noise) {
+    static int channel(float c, float noise) {
         int v = Math.round(c * 255 + noise);
         return v < 0 ? 0 : v > 255 ? 255 : v;
     }

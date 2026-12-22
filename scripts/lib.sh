@@ -34,8 +34,8 @@ load_conf() {
 
 # What debloat.sh disables: the ads and tracking list, plus Alexa only with ALEXA=0.
 cleanup_list() {
-  list_of "$(fos packages.txt)" | awk '{print $1}'
-  if [[ $ALEXA == 0 ]]; then list_of "$(fos alexa.txt)" | awk '{print $1}'; fi
+  pkgs_of packages.txt
+  if [[ $ALEXA == 0 ]]; then pkgs_of alexa.txt; fi
 }
 
 # The DNS filter's list: the downloaded tracker feed $1 plus this repo's hosts.
@@ -75,15 +75,18 @@ keep_pkg() {
   return 1
 }
 
+# Every package on a list that clearTV acts on.
+listed_pkgs() {
+  local f
+  for f in packages alexa protected user-apps; do pkgs_of "$f.txt"; done
+}
+
 # Refuse to run when a keep entry matches nothing: a typo would otherwise remove
 # the app the user asked to keep.
 check_keep_list() {
   local k known
   [[ -z $KEEP_APPS ]] && return 0
-  known=$(list_of "$(fos packages.txt)" | awk '{print $1}')
-  known="$known $(list_of "$(fos alexa.txt)" | awk '{print $1}')"
-  known="$known $(list_of "$(fos protected.txt)" | awk '{print $1}')"
-  known="$known $(list_of "$(fos user-apps.txt)" | awk '{print $1}') $REMOVE_EXTRA"
+  known="$(listed_pkgs) $REMOVE_EXTRA"
   for k in $KEEP_APPS; do
     printf '%s\n' "$known" | tr ' ' '\n' | grep -qxF -- "$k" ||
       die "keep list entry '$k' matches nothing in the removal lists (typo?)"
@@ -300,13 +303,11 @@ present() {
   [[ $rc == 2 ]] && die "device $SERIAL stopped responding — reconnect and re-run"
   grep -q '^package:' <<<"$out"
 }
-# Shipped with the TV, as opposed to installed from a store.
-is_system() {
-  local out rc=0
-  out=$(dev_ok "pm list packages -s") || rc=$?
-  [[ $rc == 2 ]] && die "device $SERIAL stopped responding — reconnect and re-run"
-  tr -d '\r' <<<"$out" | grep -qxF -- "package:$1"
-}
+
+# The uids of all packages, read once; uid_from_list looks one up and prints nothing when
+# the package is not installed.
+load_uids() { pkg_uids=$(dev 'pm list packages -U' | tr -d '\r'); }
+uid_from_list() { awk -v p="package:$1" '$1 == p { sub(/^uid:/, "", $2); print $2; exit }' <<<"$pkg_uids"; }
 
 reboot_wait() {
   if [[ ${NO_REBOOT:-0} == 1 ]]; then
@@ -387,12 +388,21 @@ adb_reconnect() {
 }
 
 list_of() { sed 's/#.*//; s/[[:space:]]*$//' "$1" | awk 'NF'; }
+# The package names on one of the lists in data/fireos/: the first field of each line.
+pkgs_of() { list_of "$(fos "$1")" | awk '{print $1}'; }
 
 # Downloads $2 to $1. GitHub's release CDN sometimes resets the first connection
 # ("curl: (35) Recv failure: Connection reset by peer"), so a run failed and the
 # re-run passed. Plain --retry skips connection resets; --retry-all-errors (curl
 # 7.71+) retries them too. -f still fails on a 404 once the retries are spent.
 fetch() { curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors --connect-timeout 20 -o "$1" "$2"; }
-# Compare on the first field: list entries carry trailing spaces after comments
-# are stripped, and an exact match would silently fail to protect anything.
-protected_by_policy() { list_of "$(fos never-disable.txt)" | awk '{print $1}' | grep -qxF -- "$1"; }
+
+# fetch, then stop unless the file has the SHA-256 checksum $3.
+fetch_checked() {
+  local got
+  fetch "$1" "$2" || die "could not download $2"
+  if command -v sha256sum >/dev/null; then got=$(sha256sum "$1" | awk '{print $1}')
+  else got=$(shasum -a 256 "$1" | awk '{print $1}'); fi
+  [[ $got == "$3" ]] || die "checksum mismatch for $2 (got $got) — not installing"
+  note "checksum ok"
+}
