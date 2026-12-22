@@ -20,6 +20,7 @@ public final class BootReceiver extends BroadcastReceiver {
         UserManager users = (UserManager) context.getSystemService(Context.USER_SERVICE);
         if (users != null && !users.isUserUnlocked()) return;
         if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+            Rebind.afterUpdate(context);
             Watch.afterBoot(context);
             Filter.watch(context);
             return;

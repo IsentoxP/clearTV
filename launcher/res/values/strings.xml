@@ -3,7 +3,7 @@
     <string name="app_name" translatable="false">clearTV</string>
     <!-- Not translated: scripts/accessibility.sh finds the bound service by this label. -->
     <string name="guard_label" translatable="false">clearTV home button</string>
-    <string name="guard_description">Sends the HOME button to the clearTV home screen instead of Amazon\'s. It reads no screen content.</string>
+    <string name="guard_description">Sends the HOME button to the clearTV home screen instead of the TV\'s own. It reads no screen content.</string>
 
     <!-- Home screen -->
     <string name="options">Options</string>
@@ -47,13 +47,20 @@
     <string name="export_settings">Export settings for adb pull</string>
     <string name="export_done">Saved to %1$s</string>
     <string name="export_failed">Could not write the copy</string>
+    <string name="check_updates">Check for updates</string>
+    <string name="update_checking">Asking GitHub…</string>
+    <string name="update_none">clearTV %1$s is the newest version.</string>
+    <string name="update_available">clearTV %1$s is available, this TV has %2$s.\n\nInstall it from a computer with install.bat or launcher/install.sh, or with Obtainium.\n%3$s</string>
+    <string name="update_failed">GitHub did not answer. Check the connection and try again.</string>
+    <string name="preview_hint">OK uses this picture  ·  Back keeps the one before</string>
+    <string name="open_stock_home">Open the TV\'s own home screen</string>
     <string name="open_amazon_home">Open Amazon\'s home screen</string>
     <string name="done">Done</string>
     <string name="reset_title">Reset the home screen layout?</string>
     <string name="reset_message">Order, names, picked icons and hidden tiles go back to default. Colors and sizes stay.</string>
     <string name="reset">Reset</string>
     <string name="lock_on">Options and Settings are hidden on the home screen now. Hold ☰ Menu for %1$d seconds to come back here.</string>
-    <string name="about">Settings file: %1$s\nOne wallpaper: name it exactly wallpaper.jpg (or .png) and put it in that folder\nSeveral wallpapers: put them in %2$s/ with any names, and pick a rotation\nThen pick Background › Image file or Adaptive wallpaper tint. No permission is needed\nOn Fire OS 8 adb cannot reach that folder; use %3$s instead (Export settings puts a copy there)\nAdaptive wallpaper tint shows graphite until you add a wallpaper\nLibrary banner: put pictures and %4$s in %5$s/ in that folder\nIcon pack: install one, then pick it above; hold OK on a tile › Icon to pick one app\'s icon\nInternet only for the weather (Open-Meteo), once a place is set. No tracking, no ads, no accounts.</string>
+    <string name="about">Settings file: %1$s\nOne wallpaper: name it exactly wallpaper.jpg (or .png) and put it in that folder\nSeveral wallpapers: put them in %2$s/ with any names, and pick a rotation\nThen pick Background › Image file or Adaptive wallpaper tint. No permission is needed\nOn Fire OS 8 adb cannot reach that folder; use %3$s instead (Export settings puts a copy there)\nAdaptive wallpaper tint shows graphite until you add a wallpaper\nLibrary banner: put pictures and %4$s in %5$s/ in that folder\nIcon pack: install one, then pick it above; hold OK on a tile › Icon to pick one app\'s icon\nInternet only for the weather (Open-Meteo), once a place is set, and for Check for updates (GitHub), when you press it. No tracking, no ads, no accounts.</string>
 
     <string name="icon_for">Icon for %1$s</string>
     <string name="icon_filter">Filter by name</string>
@@ -79,11 +86,18 @@
     <string name="choice_accent_pink">Pink</string>
     <string name="choice_accent_violet">Violet</string>
     <string name="choice_accent_daily">Changing</string>
+    <string name="choice_accent_match">Matching the background</string>
     <string name="choice_screensaver">Screensaver</string>
     <string name="choice_screensaver_off">Off</string>
     <string name="choice_screensaver_3">3 min</string>
     <string name="choice_screensaver_5">5 min</string>
     <string name="choice_screensaver_10">10 min</string>
+    <string name="choice_saver_look">Screensaver background</string>
+    <string name="choice_saver_look_picture">Home background</string>
+    <string name="choice_saver_look_black">Black (OLED)</string>
+    <string name="choice_saver_shift">Screensaver burn-in protection</string>
+    <string name="choice_saver_shift_off">Off</string>
+    <string name="choice_saver_shift_on">On</string>
     <string name="choice_tiles">Tile size</string>
     <string name="choice_tiles_small">Small</string>
     <string name="choice_tiles_medium">Medium</string>
@@ -157,7 +171,7 @@
     <string name="choice_idle_input_off">Off</string>
     <string name="choice_idle_input_minutes">%1$s min</string>
     <string name="choice_background">Background</string>
-    <string name="choice_background_black">Black</string>
+    <string name="choice_background_black">Black (OLED)</string>
     <string name="choice_background_graphite">Graphite</string>
     <string name="choice_background_midnight">Midnight</string>
     <string name="choice_background_image">Image file</string>
@@ -217,6 +231,8 @@
     <string name="choice_scene_graphit">Graphite</string>
     <string name="choice_scene_schiefer">Slate</string>
     <string name="choice_scene_nebel_akzent">Nebula in the accent</string>
+    <string name="choice_scene_duene">Dune</string>
+    <string name="choice_scene_seide">Midnight silk</string>
     <string name="choice_scene_auto">By time of day</string>
     <string name="forecast_title">Weather</string>
     <string name="forecast_today">Today</string>

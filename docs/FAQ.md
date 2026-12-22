@@ -30,7 +30,8 @@ asked to have uninstalled come back from the Appstore.
 No. On your computer the scripts download the personalDNSfilter app from F-Droid,
 and the HaGeZi tracker list; SmartTube too, if you ask for it. clearTV home comes
 with this repository (`launcher/prebuilt/`). Nothing is uploaded. The launcher
-only goes online for the weather, once you set a place.
+only goes online for the weather, once you set a place, and to ask GitHub for the
+newest version when you press Options › Check for updates.
 
 ## Your apps
 
@@ -96,8 +97,9 @@ execution and throttles protected Amazon background services.
 ## Other TVs
 
 **Is this only for Fire TV?**
-Yes. The scripts are for Fire OS: Fire TV sticks, cubes and Fire TV Edition
-televisions.
+The scripts are: Fire TV sticks, cubes and Fire TV Edition televisions. The
+launcher alone also installs on other Android TVs from Android 9
+(`./launcher/install.sh`), but that is experimental and has not been tested on one yet.
 
 **Can I install a different operating system?**
 No. Every current TV has a signed boot chain and a verified system partition.
@@ -113,7 +115,7 @@ the rest of the cleanup: the packages, the settings and the home screen.
 **Why its own launcher?**
 A home screen needs no advertising ID and no permission to install apps. clearTV home
 is open source and declares three permissions: run at startup (to restart the DNS
-filter after Android kills it), internet (only for the weather, and only once a place
-is set) and `WRITE_SECURE_SETTINGS` (only granted by hand over adb, to keep ADB on after a
-reboot). Check it yourself: `aapt2 dump permissions cleartv-home.apk`; nothing else.
+filter after Android kills it), internet (the weather once a place is set, and update
+checks you start) and `WRITE_SECURE_SETTINGS` (only granted by hand over adb, to keep ADB on
+after a reboot and the HOME button after an update). Check it yourself: `aapt2 dump permissions cleartv-home.apk`; nothing else.
 

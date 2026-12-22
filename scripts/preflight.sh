@@ -57,7 +57,7 @@ if [[ $DNSFILTER == 1 ]]; then
   note "install a DNS filter that blocks Amazon telemetry$([[ $ALEXA == 0 ]] && printf ', Alexa') and the OTA servers"
 fi
 if [[ $LAUNCHER == 1 ]]; then
-  note "replace the home screen with clearTV home (this repo's own launcher, internet only for the weather)"
+  note "replace the home screen with clearTV home (this repo's own launcher, internet only for the weather and update checks you start)"
 fi
 note "reboot twice (about 5 minutes)"
 

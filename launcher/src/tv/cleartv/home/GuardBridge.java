@@ -24,6 +24,7 @@ public final class GuardBridge extends ContentProvider {
     static final String LEFT = "left";
     static final String SHOWN = "shown";
     static final String CLEAR_WOKE = "clearWoke";
+    static final String BOUND = "bound";
     static final String EXTRA_BG = "bg";
     static final String EXTRA_WOKE_AT = "wokeAt";
 
@@ -64,6 +65,11 @@ public final class GuardBridge extends ContentProvider {
         if (SHOWN.equals(method)) {
             Guard.shownLocal();
             return null;
+        }
+        if (BOUND.equals(method)) {
+            Bundle out = new Bundle();
+            out.putBoolean(BOUND, Guard.boundLocal());
+            return out;
         }
         if (CLEAR_WOKE.equals(method)) {
             Guard.clearWokeLocal();

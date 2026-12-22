@@ -37,6 +37,10 @@ final class Adb {
         return c.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED;
     }
 
+    static boolean on(Context c) {
+        return Settings.Global.getInt(c.getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1;
+    }
+
     /** Called once after each boot; uses AlarmManager so retries survive process freeze/kill. */
     static void afterBoot(Context c) {
         Context app = c.getApplicationContext();
@@ -54,7 +58,7 @@ final class Adb {
 
     static void keep(Context c) {
         try {
-            if (Settings.Global.getInt(c.getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1) return;
+            if (on(c)) return;
             boolean ok = Settings.Global.putInt(c.getContentResolver(), Settings.Global.ADB_ENABLED, 1);
             Log.i("cleartv", "adb: was off after boot, switched on again: " + ok);
         } catch (RuntimeException e) {

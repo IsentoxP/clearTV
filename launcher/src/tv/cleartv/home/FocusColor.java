@@ -33,6 +33,15 @@ final class FocusColor {
         }
     }
 
+    /** The main hue of a photo as a muted accent, as light and calm as {@link Config#DAILY}. */
+    static int accent(int[] pixels) {
+        float[] hsv = new float[3];
+        android.graphics.Color.colorToHSV(representative(pixels), hsv);
+        hsv[1] = hsv[1] < 0.12f ? 0.10f : Math.min(hsv[1], 0.34f);
+        hsv[2] = 0.72f;
+        return android.graphics.Color.HSVToColor(hsv);
+    }
+
     /** Hue groups favor useful colored regions over a large neutral icon background. */
     static int representative(int[] pixels) {
         float[] weights = new float[12];

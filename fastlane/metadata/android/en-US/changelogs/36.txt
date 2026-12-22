@@ -1,0 +1,7 @@
+* OLED mode: pure black home screen and screensaver
+* Burn-in protection for the screensaver
+* New pictures: Dune and Midnight silk, with a full-screen preview
+* Check for updates in Options, only when you press it
+* Reconnects the HOME button after an update without install.sh
+* Experimental: other Android TVs
+* The accent colour follows the background you pick, photos included

@@ -5,7 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.UserManager;
 
-/** Unexported receiver for internal AlarmManager timers (Filter, Watch, Adb). */
+/** Unexported receiver for internal AlarmManager timers (Filter, Watch, Adb, Rebind). */
 public final class AlarmReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -21,6 +21,8 @@ public final class AlarmReceiver extends BroadcastReceiver {
             Watch.runFromReceiver(context, true, this);
         } else if (Watch.RECHECK.equals(action)) {
             Watch.runFromReceiver(context, false, this);
+        } else if (Rebind.ACTION.equals(action)) {
+            Rebind.fromReceiver(context, this);
         } else if (Adb.ACTION.equals(action)) {
             if (Adb.allowed(context)) Adb.keep(context);
         }

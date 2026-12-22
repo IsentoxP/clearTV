@@ -183,8 +183,35 @@ function Connect-Tv {
     $model = Invoke-Dev "getprop ro.product.model"
     Write-Info "Connected to $model ($($script:Serial), Android API $($script:Sdk))."
     if ($script:Sdk -lt 28) {
-        Write-Err "clearTV home requires Fire OS 7 or 8 (Android API 28+). This TV reports API $($script:Sdk)."
+        Write-Err "clearTV home requires Fire OS 7 or 8, or Android TV 9+ (API 28+). This TV reports API $($script:Sdk)."
         exit 1
+    }
+    $features = (Invoke-Dev "pm list features") -split "`n"
+    $script:Fire = ($features -contains "feature:amazon.hardware.fire_tv") -or
+        ((Invoke-Dev "pm path com.amazon.tv.launcher") -match 'package:')
+    if (-not $script:Fire) {
+        Write-Warn "This is not a Fire TV. Launcher Only works there experimentally; the full setup is for Fire OS."
+    }
+}
+
+# Fire OS ignores the default home app, other Android TVs follow it: keep the one set before
+# clearTV, so that Undo can put it back (same setting as scripts/home.sh).
+function Save-PreviousHome {
+    if ($script:Fire) { return }
+    $now = ((Invoke-Dev "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME") -split "`n")[-1].Trim()
+    if ($now -match '^[\w.]+/[\w.$]+$' -and -not $now.StartsWith("$Pkg/") -and -not $now.StartsWith("android/")) {
+        Invoke-Dev "settings put global cleartv_previous_home '$now'" | Out-Null
+    }
+}
+
+function Restore-PreviousHome {
+    if ($script:Fire) { return }
+    $was = Invoke-Dev "settings get global cleartv_previous_home"
+    if ($was -match '^[\w.]+/[\w.$]+$') {
+        Invoke-Dev "cmd package set-home-activity '$was'" | Out-Null
+        Invoke-Dev "settings delete global cleartv_previous_home" | Out-Null
+    } else {
+        Write-Info "The home app set before clearTV is not known; choose it in the TV's settings (Apps > Default apps)."
     }
 }
 
@@ -303,6 +330,7 @@ function Install-LauncherOnly {
     Invoke-Dev "dumpsys deviceidle whitelist +$Pkg" | Out-Null
     Invoke-Dev "appops set $Pkg AUTO_START allow" | Out-Null
     Invoke-Dev "appops write-settings" | Out-Null
+    Save-PreviousHome
     Invoke-Dev "cmd package set-home-activity $Pkg/.Home" | Out-Null
     Set-Futurity $true
     Set-Guard $Guard
@@ -324,10 +352,11 @@ function Install-LauncherOnly {
     }
 
     if (-not $bound) {
-        Write-Err "Fire OS did not bind the HOME guard ($Guard)."
+        Write-Err "The TV did not bind the HOME guard ($Guard)."
         Write-Info "If Parental Controls are enabled on the TV, turn them off and run this again."
         Set-Futurity $false
         Set-Guard ""
+        Restore-PreviousHome
         exit 1
     }
 
@@ -339,14 +368,15 @@ function Install-LauncherOnly {
 }
 
 function Undo-LauncherOnly {
-    Write-Title "Restoring Amazon's HOME button"
+    Write-Title "Restoring the TV's own HOME button"
     Invoke-Dev "am force-stop $Pkg" | Out-Null
     Invoke-Dev "appops set $Pkg AUTO_START default" | Out-Null
     Set-Futurity $false
     Set-Guard ""
     Invoke-Dev "dumpsys deviceidle whitelist -$Pkg" | Out-Null
+    Restore-PreviousHome
     Invoke-Dev "am start -a android.intent.action.MAIN -c android.intent.category.HOME" | Out-Null
-    Write-Host "  HOME handed back to Amazon's launcher." -ForegroundColor Green
+    Write-Host "  HOME handed back to the TV's own launcher." -ForegroundColor Green
     Write-Info "clearTV home stays installed as a normal app. To remove it: adb uninstall $Pkg"
 }
 
@@ -377,6 +407,10 @@ function Invoke-GitBash([string]$Command) {
 }
 
 function Run-FullSetup {
+    if (-not $script:Fire) {
+        Write-Err "The full setup (debloat, DNS filter) is for Fire OS only. Choose Launcher Only."
+        exit 1
+    }
     Write-Title "Full Setup (Launcher + Debloat + On-Device DNS Filter)"
     Write-Info "This runs configure.sh and all.sh (preflight, debloat, lockdown, DNS filter, launcher, verify) in Git Bash."
     Invoke-GitBash "./scripts/configure.sh && ./scripts/all.sh"
@@ -400,7 +434,7 @@ if ($Mode -eq "") {
     Write-Host "  What would you like to do?" -ForegroundColor White
     Write-Host "    [1] Install Launcher Only (Liquid Glass home screen + HOME button, no Git Bash needed)"
     Write-Host "    [2] Full Setup (Launcher + Debloat + On-Device DNS Filter, uses Git Bash)"
-    Write-Host "    [3] Undo Launcher Only (hand HOME back to Amazon)"
+    Write-Host "    [3] Undo Launcher Only (hand HOME back to the TV's own launcher)"
     Write-Host "    [4] Keep ADB enabled after reboots (optional WRITE_SECURE_SETTINGS grant)"
     Write-Host "    [5] Run verify.sh (check current TV status)"
     Write-Host "    [Q] Quit"

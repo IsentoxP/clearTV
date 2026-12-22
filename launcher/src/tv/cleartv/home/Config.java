@@ -72,8 +72,8 @@ final class Config {
     }
 
     static final Choice ACCENT = new Choice("accent", "Accent color", "white",
-            new String[] {"white", "blue", "cyan", "green", "amber", "red", "pink", "violet", "daily"},
-            new String[] {"White", "Blue", "Cyan", "Green", "Amber", "Red", "Pink", "Violet", "Changing"});
+            new String[] {"white", "blue", "cyan", "green", "amber", "red", "pink", "violet", "daily", "match"},
+            new String[] {"White", "Blue", "Cyan", "Green", "Amber", "Red", "Pink", "Violet", "Changing", "Matching the background"});
     static final Choice TILES = new Choice("tiles", "Tile size", "medium",
             new String[] {"small", "medium", "large"},
             new String[] {"Small", "Medium", "Large"});
@@ -111,6 +111,12 @@ final class Config {
     static final Choice SAVER = new Choice("screensaver", "Screensaver", "off",
             new String[] {"off", "3", "5", "10"},
             new String[] {"Off", "3 min", "5 min", "10 min"});
+    /** Black: every pixel but the text is off, for OLED panels; the home screen behind it rests. */
+    static final Choice SAVER_LOOK = new Choice("saver_look", "Screensaver background", "picture",
+            new String[] {"picture", "black"}, new String[] {"Home background", "Black (OLED)"});
+    /** The screensaver's text moves a little with every minute (Saver.drift), against burn-in. */
+    static final Choice SAVER_SHIFT = new Choice("saver_shift", "Screensaver burn-in protection", "off",
+            new String[] {"off", "on"}, new String[] {"Off", "On"});
     static final Choice INPUTS = new Choice("inputs", "Inputs row", "on",
             new String[] {"on", "off"},
             new String[] {"Shown", "Hidden"});
@@ -119,11 +125,11 @@ final class Config {
             new String[] {"Automatic", "The TV's app", "clearTV home"});
     static final Choice BACKGROUND = new Choice("background", "Background", "scene",
             new String[] {"scene", "black", "graphite", "midnight", "image", "adaptive", "adaptive-tint", "aurora", "video"},
-            new String[] {"Built-in picture", "Black", "Graphite", "Midnight", "Image file", "Adaptive solid", "Adaptive wallpaper tint", "Aurora", "Video file"});
+            new String[] {"Built-in picture", "Black (OLED)", "Graphite", "Midnight", "Image file", "Adaptive solid", "Adaptive wallpaper tint", "Aurora", "Video file"});
     /** The pictures that come with the app (res/drawable-nodpi/scene_*); auto follows the clock. */
     static final Choice SCENE = new Choice("scene", "Picture", "nebel",
-            new String[] {"nebel", "ozean", "abendrot", "wald", "graphit", "schiefer", "nebel-akzent", "auto"},
-            new String[] {"Nebula", "Ocean", "Sunset", "Forest", "Graphite", "Slate", "Nebula in the accent", "By time of day"});
+            new String[] {"nebel", "ozean", "abendrot", "wald", "graphit", "schiefer", "nebel-akzent", "duene", "seide", "auto"},
+            new String[] {"Nebula", "Ocean", "Sunset", "Forest", "Graphite", "Slate", "Nebula in the accent", "Dune", "Midnight silk", "By time of day"});
     /** Simple: plain translucent panes, for a TV where the bending costs too much. */
     static final Choice GLASS = new Choice("glass", "Glass effect", "full",
             new String[] {"full", "simple"}, new String[] {"Full", "Simple"});
@@ -184,6 +190,96 @@ final class Config {
     static final int[] DAILY = {
         0xFF8197B0, 0xFFC2A983, 0xFFB98C7E, 0xFFA391AE, 0xFF7FA3A6, 0xFFB0A68C,
     };
+
+    /** The accent of the background photo in use, "#rrggbb"; kept for the next start. */
+    private static final String PHOTO = "wallpaper.accent";
+    private final Map<String, Integer> photos = new LinkedHashMap<>();
+    /** The photo in use; empty: none; null: not looked up yet, so {@link #PHOTO} counts. */
+    private String photo;
+
+    /** Accent "Matching the background" on a built-in picture; 0 for one that takes the accent itself. */
+    static int sceneAccent(String scene) {
+        switch (sceneNow(scene)) {
+            case "nebel": return 0xFFA393C4;
+            case "ozean": return 0xFF74A9AD;
+            case "abendrot": return 0xFFC4907C;
+            case "wald": return 0xFF8CAB95;
+            case "graphit": return 0xFFA3AAB5;
+            case "duene": return 0xFFC2A07F;
+            case "seide": return 0xFF8D9AC0;
+            default: return 0;
+        }
+    }
+
+    private int matching(String scene) {
+        int c = 0;
+        switch (get(BACKGROUND)) {
+            case "image":
+            case "adaptive-tint":
+                c = photoAccent();
+                if (c == 0) c = sceneAccent(scene);
+                break;
+            case "scene": c = sceneAccent(scene); break;
+            case "midnight": c = 0xFF8197B0; break;
+            default: break;
+        }
+        return c != 0 ? c : daily(Calendar.getInstance());
+    }
+
+    /** Whether choosing this background moves the accent to "Matching": white and own colours stay. */
+    private boolean follows(String background, String scene) {
+        String v = values.get(ACCENT.key);
+        if (v != null && v.startsWith("#") || "white".equals(get(ACCENT))) return false;
+        switch (background) {
+            case "scene": return sceneAccent(scene) != 0;
+            case "image": case "adaptive-tint": case "midnight": return true;
+            default: return false;
+        }
+    }
+
+    /** The user chose another background or picture: the accent goes along instead of clashing. */
+    synchronized void followBackground() {
+        if (follows(get(BACKGROUND), get(SCENE))) set(ACCENT.key, "match");
+    }
+
+    /** The accent there would be with this built-in picture chosen, for its preview. */
+    synchronized int accentWith(String scene) {
+        if ("scene".equals(get(BACKGROUND)) && scene.equals(get(SCENE))) return accent();
+        if (follows("scene", scene)) return sceneAccent(scene);
+        return "match".equals(get(ACCENT)) ? daily(Calendar.getInstance()) : accent();
+    }
+
+    /** {@link Walls} shows this photo now, null for none. */
+    synchronized void photo(String name) {
+        photo = name == null ? "" : name;
+    }
+
+    /** The photo's colour, the last one known until a new photo has been read; 0 without one. */
+    private int photoAccent() {
+        if ("".equals(photo)) return 0;
+        Integer known = photo == null ? null : photos.get(photo);
+        if (known != null) return known;
+        try {
+            String hex = values.get(PHOTO);
+            return hex == null ? 0 : Color.parseColor(hex);
+        } catch (IllegalArgumentException e) {
+            return 0;
+        }
+    }
+
+    synchronized boolean photoKnown(String name) {
+        return photos.containsKey(name);
+    }
+
+    /** No new version(): the settings are the same, only the colour they lead to is known now. */
+    synchronized void photoAccent(String name, int color) {
+        photos.put(name, color);
+        if (!name.equals(photo)) return;
+        String hex = String.format(Locale.ROOT, "#%06x", color & 0xFFFFFF);
+        if (hex.equals(values.get(PHOTO))) return;
+        values.put(PHOTO, hex);
+        save();
+    }
 
     static int daily(Calendar now) {
         Calendar c = (Calendar) now.clone();
@@ -357,6 +453,9 @@ final class Config {
         }
         values.putAll(incoming);
         signature = signature();
+        // wallpaper.sh changes the background just as Options does.
+        if ((incoming.containsKey(BACKGROUND.key) || incoming.containsKey(SCENE.key))
+                && !incoming.containsKey(ACCENT.key)) followBackground();
     }
 
     /** Parses a key=value file, stripping any UTF-8 BOM. Returns null on I/O error. */
@@ -503,6 +602,7 @@ final class Config {
         }
         String name = get(ACCENT);
         if ("daily".equals(name)) return daily(Calendar.getInstance());
+        if ("match".equals(name)) return matching(get(SCENE));
         return ACCENTS[Arrays.asList(ACCENT.values).indexOf(name)];
     }
 
@@ -512,7 +612,11 @@ final class Config {
 
     /** The built-in picture to show now. */
     String scene() {
-        String s = get(SCENE);
+        return sceneNow(get(SCENE));
+    }
+
+    /** {@code s}, or for "auto" the picture of this time of day. */
+    static String sceneNow(String s) {
         if (!"auto".equals(s)) return s;
         int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         return h >= 6 && h < 11 ? "wald" : h >= 11 && h < 17 ? "ozean"

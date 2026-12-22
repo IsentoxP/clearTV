@@ -85,6 +85,9 @@ public final class Home extends Activity {
     private final Runnable idle = this::idleInput;
     private final Runnable saverOn = this::showSaver;
     private Saver saver;
+    /** The black screensaver covers everything: aurora and video behind it stand still. */
+    private boolean saverRests;
+    private final Runnable saverRest = this::restBehindSaver;
     private View scrollView;
     /** The key that ended the screensaver: its repeats and its release do nothing. */
     private int saverKey = -1;
@@ -108,7 +111,7 @@ public final class Home extends Activity {
     private TextView greet;
     /** Options › Evening mode: a warm, dark veil over everything from about 22:00 to 06:00. */
     private View night;
-    private int nightStep = -1;
+    private int nightColor;
     /** Fade the page in at the next resume: after the start and after the TV wakes. */
     private boolean fadePending = true;
     private WeatherView weather;
@@ -620,12 +623,23 @@ public final class Home extends Activity {
         }
     }
 
+    private void restBehindSaver() {
+        saverRests = true;
+        aurora.stop();
+        backdrop.pause();
+    }
+
     private void showSaver() {
         if (!resumed || saver.showing() || saverMs() <= 0 || Sheet.anyOpen()) return;
         saverText();
+        boolean black = "black".equals(cfg.get(Config.SAVER_LOOK));
+        saver.black(black);
         scrollView.animate().cancel();
         scrollView.setAlpha(0f); // keeps the focus where it was, draws nothing
+        hero.stop(); // its slow zoom would go on drawing unseen
         saver.show();
+        evening(new Date());
+        if (black) ui.postDelayed(saverRest, 1000); // once it has faded in
     }
 
     private void hideSaver() {
@@ -633,12 +647,21 @@ public final class Home extends Activity {
         saver.hide();
         scrollView.animate().cancel();
         scrollView.setAlpha(1f);
+        ui.removeCallbacks(saverRest);
+        boolean rested = saverRests;
+        saverRests = false;
+        evening(new Date());
+        if (resumed) {
+            hero.start();
+            if (rested) background();
+        }
         if (aurora != null && aurora.getVisibility() == View.VISIBLE) auroraGlassAt = 0;
     }
 
     private void saverText() {
         saver.clock.setText(clock.getText());
         saver.date.setText(date.getText());
+        saver.drift("on".equals(cfg.get(Config.SAVER_SHIFT)), minuteOfDay(new Date()));
         Weather.Now w = "on".equals(cfg.get(Config.WEATHER))
                 && Weather.url(cfg.get(Weather.LAT, null), cfg.get(Weather.LON, null)) != null ? weatherNow : null;
         if (w == null || !w.fresh(System.currentTimeMillis())) saver.weather(null, 0, true);
@@ -1316,6 +1339,8 @@ public final class Home extends Activity {
             c.setVisibility(locked() ? View.GONE : View.VISIBLE);
         }
         if (!"on".equals(cfg.get(Config.ART))) artChip.setVisibility(View.GONE);
+        // On other Android TVs only the filter is watched: without it the shield has nothing to say.
+        if (!Stock.fire(this) && !Watch.filterInstalled(this)) shieldChip.setVisibility(View.GONE);
         shieldLook();
         chipBar.setVisibility(locked() ? View.GONE : View.VISIBLE);
         chipBar.style(accent, glassy());
@@ -1824,15 +1849,15 @@ public final class Home extends Activity {
      */
     private void evening(Date now) {
         int step = "on".equals(cfg.get(Config.EVENING)) ? nightStep(minuteOfDay(now)) : 0;
-        if (step == nightStep) return;
-        nightStep = step;
-        if (step == 0) {
-            night.setVisibility(View.GONE);
-            return;
-        }
-        int alpha = Math.round(255 * 0.24f * step / NIGHT_STEPS);
-        night.setBackgroundColor(alpha << 24 | 0x2A1604);
-        night.setVisibility(View.VISIBLE);
+        // Over a black screen the veil is black too: its warm brown would light every pixel.
+        boolean black = "black".equals(cfg.get(Config.BACKGROUND))
+                || saver.showing() && "black".equals(cfg.get(Config.SAVER_LOOK));
+        int color = Math.round(255 * 0.24f * step / NIGHT_STEPS) << 24 | (black ? 0 : 0x2A1604);
+        if (step == 0) color = 0;
+        if (color == nightColor) return;
+        nightColor = color;
+        night.setBackgroundColor(color);
+        night.setVisibility(step == 0 ? View.GONE : View.VISIBLE);
     }
 
     /**
@@ -1933,9 +1958,10 @@ public final class Home extends Activity {
             setRootColor(cfg.background());
         }
         boolean glow = "aurora".equals(mode);
+        Glass.black("black".equals(mode));
         if (glow) {
             aurora.setVisibility(View.VISIBLE);
-            if (resumed) aurora.start();
+            if (resumed && !saverRests) aurora.start();
             focusBackground(focusedItem());
         } else if (aurora.getVisibility() != View.GONE) {
             aurora.setVisibility(View.GONE);
@@ -1944,7 +1970,7 @@ public final class Home extends Activity {
         File video = "video".equals(mode) ? cfg.video() : null;
         if (video != null) {
             backdrop.setVisibility(View.VISIBLE);
-            if (resumed) backdrop.play(video);
+            if (resumed && !saverRests) backdrop.play(video);
         } else if (backdrop.getVisibility() != View.GONE) {
             backdrop.play(null);
             backdrop.setVisibility(View.GONE);
@@ -1981,16 +2007,22 @@ public final class Home extends Activity {
         try {
             wallIo.execute(() -> {
                 Glass.Source source = null;
+                Bitmap loaded = null;
                 try {
                     Bitmap b = walls.load(this);
-                    if (picture) {
+                    loaded = b;
+                    // The first picture shows at once; a later one waits for its glass, so the
+                    // dock never shows the old picture over the new one.
+                    if (picture && first) {
                         ui.post(() -> {
                             if (isDestroyed() || !key.equals(wallKey)) return;
                             wall.setImageBitmap(b);
-                            if (first && resumed) {
+                            // "Matching the background": a new photo's colour is known only now.
+                            if (cfg.accent() != appliedAccent) ui.post(this::apply);
+                            if (resumed) {
                                 wall.setAlpha(0f);
                                 wall.animate().alpha(1f).setDuration(260).start();
-                            } else if (first) {
+                            } else {
                                 wall.setAlpha(1f);
                             }
                         });
@@ -1998,11 +2030,18 @@ public final class Home extends Activity {
                     source = walls.glass(this, b);
                 } finally {
                     final Glass.Source glassSource = source;
+                    final Bitmap b = loaded;
                     ui.post(() -> {
                         if (isDestroyed()) return;
+                        if (picture && !first && key.equals(wallKey)) {
+                            wall.setImageBitmap(b);
+                            if (cfg.accent() != appliedAccent) ui.post(this::apply);
+                        }
                         if (bent.equals(glassKey)) {
                             glassLoading = false;
                             Glass.set(glassSource, bent);
+                            // The panes look for new glass only when a frame is drawn: ask for one.
+                            root.invalidate();
                         }
                     });
                 }
@@ -2072,9 +2111,11 @@ public final class Home extends Activity {
         m.append(getString(!filter ? R.string.shield_filter_none
                 : Boolean.TRUE.equals(shieldOn) ? R.string.shield_filter_on : R.string.shield_filter_off));
         if (s != null) {
-            m.append('\n').append(s.back.isEmpty() ? getString(R.string.shield_apps_off, s.off)
-                    : getString(R.string.shield_apps_back, names(s.back, 6)));
-            m.append('\n').append(getString(s.adb ? R.string.shield_adb_on : R.string.shield_adb_off));
+            if (Stock.fire(this)) {
+                m.append('\n').append(s.back.isEmpty() ? getString(R.string.shield_apps_off, s.off)
+                        : getString(R.string.shield_apps_back, names(s.back, 6)));
+            }
+            m.append('\n').append(getString(Adb.on(this) ? R.string.shield_adb_on : R.string.shield_adb_off));
             m.append('\n').append(getString(R.string.shield_checked,
                     DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEdMMMHHmm"), s.at)));
         } else {
@@ -2133,7 +2174,8 @@ public final class Home extends Activity {
     }
 
     private void launch(Intent i, String pkg) {
-        if (Guard.AMAZON.equals(pkg)) Guard.pause(this);
+        boolean stock = Stock.is(this, pkg);
+        if (stock) Guard.pause(this);
         try {
             // No transition: on a warm start of an app with a trampoline activity, such as
             // Prime Video, the animation showed home again between the two (#169).
@@ -2141,7 +2183,7 @@ public final class Home extends Activity {
                     ActivityOptions.makeCustomAnimation(this, 0, 0).toBundle());
             if (pkg != null) Recent.opened(this, pkg);
         } catch (ActivityNotFoundException | SecurityException e) {
-            if (Guard.AMAZON.equals(pkg)) Guard.unpause(this);
+            if (stock) Guard.unpause(this);
             Toast.makeText(this, R.string.could_not_open, Toast.LENGTH_SHORT).show();
         }
     }

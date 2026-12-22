@@ -186,8 +186,9 @@ final class Hero extends FrameLayout {
         if (entries.isEmpty()) return;
         Library.Entry e = entries.get(index);
         // As for the tile: the Guard would cover Amazon's home again the moment it opened (#215).
-        if (Guard.AMAZON.equals(e.pkg)) Guard.pause(getContext());
-        Library.open(getContext(), e);
+        boolean stock = Stock.is(getContext(), e.pkg);
+        if (stock) Guard.pause(getContext());
+        if (!Library.open(getContext(), e) && stock) Guard.unpause(getContext());
     }
 
     private void reschedule(long delay) {

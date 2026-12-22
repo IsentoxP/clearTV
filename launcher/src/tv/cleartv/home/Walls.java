@@ -34,12 +34,26 @@ final class Walls {
     private final boolean slate, nebula;
     private final int level, accent;
     private volatile boolean calmFailed;
+    private final Config cfg;
+    private final String photo;
+    /** Only looked at in Options › Picture: the disk cache keeps the picture that is in use. */
+    private final boolean preview;
 
     Walls(Config cfg) {
-        String mode = cfg.get(Config.BACKGROUND);
+        this(cfg, null);
+    }
+
+    /** {@code look}: this built-in picture whatever is set, for the preview; null for the settings. */
+    Walls(Config cfg, String look) {
+        this.cfg = cfg;
+        preview = look != null;
+        String mode = preview ? "scene" : cfg.get(Config.BACKGROUND);
         boolean image = "image".equals(mode) || "adaptive-tint".equals(mode);
         file = image ? cfg.wallpaper() : null;
-        scene = "scene".equals(mode) || "image".equals(mode) && file == null ? cfg.scene() : null;
+        photo = file == null ? null : file.getPath() + ":" + file.lastModified() + ":" + file.length();
+        if (!preview) cfg.photo(photo);
+        scene = preview ? Config.sceneNow(look)
+                : "scene".equals(mode) || "image".equals(mode) && file == null ? cfg.scene() : null;
         dim = Integer.parseInt(cfg.get(Config.DIM));
         slate = SLATE.equals(scene);
         nebula = NEBULA.equals(scene);
@@ -47,8 +61,8 @@ final class Walls {
         calm = !slate && !nebula && "calm".equals(cfg.get(Config.TONE));
         Calendar now = Calendar.getInstance();
         level = slate ? Slate.level(now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)) : 0;
-        accent = slate || nebula ? cfg.accent() : 0;
-        String name = file != null ? file.getPath() + ":" + file.lastModified() + ":" + file.length()
+        accent = slate || nebula ? preview ? cfg.accentWith(look) : cfg.accent() : 0;
+        String name = photo != null ? photo
                 : slate || nebula ? "scene:" + scene + ":" + level + ":" + Integer.toHexString(accent)
                 : scene != null ? "scene:" + scene : null;
         key = name == null ? null : calm ? name + ":calm" : name;
@@ -80,8 +94,19 @@ final class Walls {
         return s;
     }
 
-    /** Slow: off the UI thread. Null when the picture cannot be read. */
+    /** Slow: off the UI thread. Null when the picture cannot be read. Also learns a photo's accent. */
     Bitmap load(Context c) {
+        Bitmap b = read(c);
+        if (b != null && photo != null && !cfg.photoKnown(photo)) {
+            Bitmap small = Bitmap.createScaledBitmap(b, 48, 48, true);
+            int[] px = new int[48 * 48];
+            small.getPixels(px, 0, 48, 0, 0, 48, 48);
+            cfg.photoAccent(photo, FocusColor.accent(px));
+        }
+        return b;
+    }
+
+    private Bitmap read(Context c) {
         DisplayMetrics m = c.getResources().getDisplayMetrics();
         String diskKey = key == null ? null
                 : CACHE_VER + ":" + appStamp(c) + ":" + m.widthPixels + "x" + m.heightPixels + ":" + key;
@@ -93,23 +118,8 @@ final class Walls {
             Bitmap b;
             if (file != null) {
                 b = decode(file, m.widthPixels, m.heightPixels);
-            } else if (slate) {
-                int w = m.widthPixels, h = m.heightPixels;
-                b = Bitmap.createBitmap(Slate.paint(w, h, level, accent), w, h, Bitmap.Config.ARGB_8888);
             } else {
-                String name = nebula ? "nebel" : scene;
-                int id = c.getResources().getIdentifier("scene_" + name, "drawable", c.getPackageName());
-                BitmapFactory.Options o = new BitmapFactory.Options();
-                o.inScaled = false;
-                o.inMutable = nebula;
-                b = id == 0 ? null : BitmapFactory.decodeResource(c.getResources(), id, o);
-                if (b != null && nebula) {
-                    int w = b.getWidth(), h = b.getHeight();
-                    int[] px = new int[w * h];
-                    b.getPixels(px, 0, w, 0, 0, w, h);
-                    Nebula.tint(px, accent);
-                    b.setPixels(px, 0, w, 0, 0, w, h);
-                }
+                b = picture(c, m.widthPixels, m.heightPixels, 1);
             }
             if (calm && b != null) {
                 Bitmap calmed = calm(b);
@@ -119,8 +129,44 @@ final class Walls {
                     calmFailed = true;
                 }
             }
-            if (b != null && diskKey != null && !calmFailed) writeWallCache(c, diskKey, b);
+            if (b != null && diskKey != null && !calmFailed && !preview) writeWallCache(c, diskKey, b);
             return b;
+        } catch (OutOfMemoryError e) {
+            return null;
+        }
+    }
+
+    /** The built-in picture: painted at {@code w}x{@code h}, or its JPEG decoded at 1/{@code sample}. */
+    private Bitmap picture(Context c, int w, int h, int sample) {
+        if (slate) return Bitmap.createBitmap(Slate.paint(w, h, level, accent), w, h, Bitmap.Config.ARGB_8888);
+        if (Scenes.has(scene)) return Bitmap.createBitmap(Scenes.paint(scene, w, h), w, h, Bitmap.Config.ARGB_8888);
+        String name = nebula ? "nebel" : scene;
+        int id = c.getResources().getIdentifier("scene_" + name, "drawable", c.getPackageName());
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inScaled = false;
+        o.inMutable = nebula;
+        o.inSampleSize = sample;
+        Bitmap b = id == 0 ? null : BitmapFactory.decodeResource(c.getResources(), id, o);
+        if (b != null && nebula) {
+            int bw = b.getWidth(), bh = b.getHeight();
+            int[] px = new int[bw * bh];
+            b.getPixels(px, 0, bw, 0, 0, bw, bh);
+            Nebula.tint(px, accent);
+            b.setPixels(px, 0, bw, 0, 0, bw, bh);
+        }
+        return b;
+    }
+
+    /** The built-in picture small, for the preview's strip. Off the UI thread; null on failure. */
+    Bitmap thumb(Context c) {
+        try {
+            Bitmap b = picture(c, 320, 180, 2);
+            // Halved by averaging; decoding smaller at once leaves jagged edges.
+            if (b != null && b.getWidth() > 640) {
+                b = Bitmap.createScaledBitmap(b, b.getWidth() / 2, b.getHeight() / 2, true);
+            }
+            Bitmap quiet = calm && b != null ? calm(b) : null;
+            return quiet != null ? quiet : b;
         } catch (OutOfMemoryError e) {
             return null;
         }
@@ -144,7 +190,7 @@ final class Walls {
         } catch (OutOfMemoryError e) {
             return null;
         }
-        if (diskKey != null && !calmFailed) writeGlassCache(c, diskKey, s);
+        if (diskKey != null && !calmFailed && !preview) writeGlassCache(c, diskKey, s);
         return s;
     }
 

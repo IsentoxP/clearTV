@@ -189,6 +189,7 @@ public final class Input extends Activity {
         GlassPanel statusPlate = new GlassPanel(this, -1);
         statusPlate.style(Config.get(this).accent(), false);
         statusPlate.deep();
+        statusPlate.overVideo();
         statusPlate.addView(status);
         statusPlate.setVisibility(View.GONE);
         statusBox = statusPlate;
@@ -202,6 +203,7 @@ public final class Input extends Activity {
         GlassPanel plate = new GlassPanel(this, -1);
         plate.style(Config.get(this).accent(), false);
         plate.deep();
+        plate.overVideo();
         plate.addView(name);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP | Gravity.START);
         lp.setMargins(dp(56), dp(40), 0, 0);

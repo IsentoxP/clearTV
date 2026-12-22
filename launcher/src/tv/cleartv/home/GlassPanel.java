@@ -57,7 +57,7 @@ final class GlassPanel extends LinearLayout
     private View target;
     private float alpha, corner, goalCorner, mix, goalMix;
     private long last;
-    private boolean placed, still;
+    private boolean placed, still, overVideo;
 
     /** {@code radius} in pixels; below 0, a capsule. */
     GlassPanel(Context c, float radius) {
@@ -79,6 +79,11 @@ final class GlassPanel extends LinearLayout
 
     void setLensRadius(float r) {
         lensRadius = r;
+    }
+
+    /** The pane lies over a video: Background › Black must not make it a black box there. */
+    void overVideo() {
+        overVideo = true;
     }
 
     /** Smoked glass, so a list of text reads on any picture. */
@@ -177,7 +182,8 @@ final class GlassPanel extends LinearLayout
         drawnX = at[0];
         drawnY = at[1];
         drawnGeneration = Glass.generation;
-        body.draw(canvas, bounds, corner(getHeight()), at[0], at[1], tone, toneMix, 1f, 1f, refract);
+        if (Glass.black() && !overVideo) body.outline(canvas, bounds, corner(getHeight()));
+        else body.draw(canvas, bounds, corner(getHeight()), at[0], at[1], tone, toneMix, 1f, 1f, refract);
         if (step()) postInvalidateOnAnimation();
     }
 

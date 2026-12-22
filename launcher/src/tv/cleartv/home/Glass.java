@@ -133,6 +133,22 @@ final class Glass {
     /** Names the background the source was made from, so two screens do not compute it twice. */
     static String key;
 
+    /**
+     * Background › Black (OLED): the panes are black like the screen and only their edge is drawn,
+     * so a pixel that shows nothing stays off. UI thread only.
+     */
+    private static boolean black;
+
+    static void black(boolean on) {
+        if (black == on) return;
+        black = on;
+        generation++;
+    }
+
+    static boolean black() {
+        return black;
+    }
+
     private Glass() {}
 
     static void set(Source s, String name) {
@@ -206,7 +222,19 @@ final class Glass {
                 flat.setColor(tint & 0x00FFFFFF | Math.round(255 * a * alpha) << 24);
                 canvas.drawRoundRect(at, radius, radius, flat);
             }
+            edge(canvas, at, radius, alpha * (0.62f + 0.38f * mix));
+        }
 
+        /** The pane on a black screen: black, with the line of light around it and no shadow. */
+        void outline(Canvas canvas, RectF at, float radius) {
+            if (at.width() < 2 || at.height() < 2) return;
+            radius = Math.min(radius, Math.min(at.width(), at.height()) / 2);
+            flat.setColor(0xFF000000);
+            canvas.drawRoundRect(at, radius, radius, flat);
+            edge(canvas, at, radius, 0.5f);
+        }
+
+        private void edge(Canvas canvas, RectF at, float radius, float strength) {
             float line = 1.1f * density;
             edge.set(at);
             edge.inset(line / 2, line / 2);
@@ -215,7 +243,7 @@ final class Glass {
             matrix.postTranslate(at.left, at.top);
             light.setLocalMatrix(matrix);
             rim.setStrokeWidth(line);
-            rim.setAlpha(Math.round(255 * alpha * (0.62f + 0.38f * mix)));
+            rim.setAlpha(Math.round(255 * strength));
             canvas.drawRoundRect(edge, radius - line / 2, radius - line / 2, rim);
         }
 

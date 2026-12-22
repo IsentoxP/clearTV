@@ -391,12 +391,14 @@ final class Weather {
         return o.isNull(key) ? "" : o.optString(key, "").trim();
     }
 
-    private static String httpGet(String url, int maxBytes) throws IOException {
+    static String httpGet(String url, int maxBytes) throws IOException {
         HttpURLConnection http = (HttpURLConnection) new URL(url).openConnection();
         http.setConnectTimeout(TIMEOUT_MS);
         http.setReadTimeout(TIMEOUT_MS);
         http.setUseCaches(false);
         http.setRequestProperty("Accept", "application/json");
+        // Android's own names the TV model and its build; that is nobody's business.
+        http.setRequestProperty("User-Agent", "clearTV");
         try {
             if (http.getResponseCode() != 200) throw new IOException("HTTP " + http.getResponseCode());
             ByteArrayOutputStream out = new ByteArrayOutputStream();

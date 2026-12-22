@@ -6,6 +6,8 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.media.tv.TvInputManager;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -44,14 +46,23 @@ public final class Options extends Activity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ExecutorService net = Executors.newSingleThreadExecutor();
     private Config cfg;
-    private int weatherSearchGen;
+    /** Counts requests: an answer to one that was cancelled or left behind is dropped. */
+    private int netGen;
     private FrameLayout root;
     private ImageView wall;
     private View shade;
     private Aurora aurora;
     private GlassPanel panel;
-    private String shownWall, shownGlass;
+    private String shownWall;
+    /** The picture asked for last; io skips one that has been stepped past already. */
+    private volatile String shownGlass;
     private boolean hasWall, hasCustomWall;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    /** Options › Picture, OK: the strip of pictures along the bottom; null while it is closed. */
+    private GlassPanel strip;
+    private volatile boolean stripOpen;
+    private View stripFrom;
+    private int panelAccent;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -100,7 +111,8 @@ public final class Options extends Activity {
         add(list, R.string.group_design, Config.GLASS, Config.ACCENT, Config.TILES, Config.LAYOUT,
                 Config.POSITION, Config.LABELS, Config.TILE_STYLE, Config.LOGOS, Config.CHIPS, Config.CLOCK, Config.GREETING, Config.WEATHER);
         list.addView(weatherLocationRow());
-        for (Config.Choice c : new Config.Choice[] {Config.SAVER, Config.EVENING, Config.MEMORY}) {
+        for (Config.Choice c : new Config.Choice[] {Config.SAVER, Config.SAVER_LOOK, Config.SAVER_SHIFT,
+                Config.EVENING, Config.MEMORY}) {
             list.addView(choice(c));
         }
         add(list, R.string.group_background, Config.BACKGROUND, Config.SCENE, Config.TONE, Config.DIM, Config.ROTATE);
@@ -132,9 +144,10 @@ public final class Options extends Activity {
         add(list, R.string.group_more, Config.LOCK);
         list.addView(action(getString(R.string.reset_layout), this::reset));
         list.addView(action(getString(R.string.export_settings), this::export));
-        list.addView(action(getString(R.string.open_amazon_home), () -> {
-            Guard.amazon(this);
-            finish();
+        list.addView(action(getString(R.string.check_updates), this::checkUpdates));
+        list.addView(action(getString(Stock.fire(this) ? R.string.open_amazon_home : R.string.open_stock_home), () -> {
+            if (Guard.stockHome(this)) finish();
+            else Toast.makeText(this, R.string.could_not_open, Toast.LENGTH_SHORT).show();
         }));
 
         TextView about = Ui.text(this, 12, 0x8CFFFFFF, Ui.MEDIUM);
@@ -151,13 +164,21 @@ public final class Options extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        weatherSearchGen++;
+        netGen++;
+        closeStrip();
         aurora.stop();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (strip != null) closeStrip();
+        else super.onBackPressed();
     }
 
     @Override
     protected void onDestroy() {
         Sheet.closeFor(this);
+        ui.removeCallbacksAndMessages(null);
         io.shutdownNow();
         net.shutdownNow();
         super.onDestroy();
@@ -173,11 +194,13 @@ public final class Options extends Activity {
 
     /** The background as the home screen will show it, and the glass made from it. */
     private void background(Walls walls) {
-        panel.style(cfg.accent(), "full".equals(cfg.get(Config.GLASS)));
+        panelAccent = cfg.accent();
+        panel.style(panelAccent, "full".equals(cfg.get(Config.GLASS)));
         String mode = cfg.get(Config.BACKGROUND);
         int dim = Integer.parseInt(cfg.get(Config.DIM));
         boolean glow = "aurora".equals(mode);
         root.setBackgroundColor(cfg.background());
+        Glass.black("black".equals(mode));
         shade.setBackgroundColor(glow || walls.key != null ? Color.argb(dim * 255 / 100, 0, 0, 0) : Color.TRANSPARENT);
         aurora.setVisibility(glow ? View.VISIBLE : View.GONE);
         if (glow) {
@@ -191,24 +214,32 @@ public final class Options extends Activity {
         } else {
             aurora.release();
         }
-        String key = walls.key, bent = walls.glassKey();
-        if (key == null) {
+        if (walls.key == null) {
             wall.setImageDrawable(null);
             shownWall = shownGlass = null;
             if (!glow && Glass.source() != null) Glass.set(null, null);
             return;
         }
+        picture(walls);
+    }
+
+    /** Loads the picture and its glass, unless they are on screen already. */
+    private void picture(Walls walls) {
+        String key = walls.key, bent = walls.glassKey();
         boolean picture = !key.equals(shownWall);
         if (!picture && bent.equals(shownGlass)) return;
         shownWall = key;
         shownGlass = bent;
         io.execute(() -> {
+            if (!bent.equals(shownGlass)) return;
             Bitmap b = walls.load(this);
             Glass.Source source = walls.glass(this, b);
             runOnUiThread(() -> {
                 if (isDestroyed() || !bent.equals(shownGlass)) return;
                 wall.setImageBitmap(b);
                 Glass.set(source, bent);
+                // Accent "Matching": a new photo's colour is known only once it has been read.
+                if (strip == null && cfg.accent() != panelAccent) refresh();
             });
         });
     }
@@ -217,6 +248,96 @@ public final class Options extends Activity {
     protected void onResume() {
         super.onResume();
         cfg.refresh();
+        refresh();
+    }
+
+    /**
+     * OK on Options › Picture: the settings make room for the whole picture and a strip of all of
+     * them. Moving along it shows each one on the screen at once; OK takes it, Back changes nothing.
+     */
+    private void openStrip(View from) {
+        if (strip != null) return;
+        stripOpen = true;
+        stripFrom = from;
+        String now = cfg.get(Config.SCENE);
+        boolean wasScene = "scene".equals(cfg.get(Config.BACKGROUND));
+        LinearLayout tiles = new LinearLayout(this);
+        tiles.setClipChildren(false);
+        tiles.setClipToPadding(false);
+        tiles.setPadding(dp(12), dp(16), dp(12), dp(4));
+        SceneTile first = null;
+        for (String scene : Config.SCENE.values) {
+            boolean current = scene.equals(now);
+            SceneTile t = new SceneTile(this, scene, Text.name(this, Config.SCENE, scene), current);
+            t.setOnFocusChangeListener((v, has) -> {
+                if (!has) return;
+                ui.removeCallbacksAndMessages(null);
+                // A quick run along the strip loads only the picture it ends on.
+                ui.postDelayed(() -> preview(scene), 140);
+            });
+            t.setOnClickListener(v -> {
+                cfg.set(Config.BACKGROUND.key, "scene");
+                cfg.set(Config.SCENE.key, scene);
+                if (!current || !wasScene) cfg.followBackground();
+                closeStrip();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(WRAP, WRAP);
+            lp.leftMargin = lp.rightMargin = dp(8);
+            tiles.addView(t, lp);
+            if (current || first == null) first = t;
+            Walls small = new Walls(cfg, scene);
+            io.execute(() -> {
+                if (!stripOpen) return;
+                Bitmap b = small.thumb(this);
+                runOnUiThread(() -> {
+                    if (!isDestroyed()) t.show(b);
+                });
+            });
+        }
+        DockScroll scroll = new DockScroll(this);
+        scroll.setFocusable(false);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.setClipChildren(false);
+        scroll.setClipToPadding(false);
+        scroll.addView(tiles, new FrameLayout.LayoutParams(WRAP, WRAP));
+        strip = new GlassPanel(this, dp(30));
+        strip.setOrientation(LinearLayout.VERTICAL);
+        strip.style(cfg.accent(), "full".equals(cfg.get(Config.GLASS)));
+        strip.deep();
+        strip.addView(scroll, new LinearLayout.LayoutParams(MATCH, WRAP));
+        TextView hint = Ui.text(this, 13, 0x99FFFFFF, Ui.MEDIUM);
+        hint.setText(R.string.preview_hint);
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(dp(18), 0, dp(18), dp(14));
+        strip.addView(hint, new LinearLayout.LayoutParams(MATCH, WRAP));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM);
+        lp.setMargins(dp(32), 0, dp(32), dp(30));
+        root.addView(strip, lp);
+        first.requestFocus();
+        panel.setVisibility(View.INVISIBLE);
+    }
+
+    private void preview(String scene) {
+        if (strip == null || isDestroyed()) return;
+        aurora.setVisibility(View.GONE);
+        aurora.release();
+        Glass.black(false);
+        shade.setBackgroundColor(Color.argb(Integer.parseInt(cfg.get(Config.DIM)) * 255 / 100, 0, 0, 0));
+        strip.style(cfg.accentWith(scene), "full".equals(cfg.get(Config.GLASS)));
+        picture(new Walls(cfg, scene));
+    }
+
+    /** Back to the settings, on the picture they name. */
+    private void closeStrip() {
+        if (strip == null) return;
+        ui.removeCallbacksAndMessages(null);
+        panel.setVisibility(View.VISIBLE);
+        if (stripFrom != null) stripFrom.requestFocus();
+        root.removeView(strip);
+        stripOpen = false;
+        strip = null;
+        stripFrom = null;
         refresh();
     }
 
@@ -235,7 +356,10 @@ public final class Options extends Activity {
         value.setGravity(Gravity.END);
         row.addView(name, new LinearLayout.LayoutParams(0, WRAP, 1f));
         row.addView(value, new LinearLayout.LayoutParams(WRAP, WRAP));
-        row.setOnClickListener(v -> step(c, 1));
+        row.setOnClickListener(v -> {
+            if (c == Config.SCENE) openStrip(row);
+            else step(c, 1);
+        });
         row.setOnKeyListener((v, code, e) -> {
             if (e.getAction() != KeyEvent.ACTION_DOWN) return false;
             if (code == KeyEvent.KEYCODE_DPAD_LEFT) return step(c, -1);
@@ -260,6 +384,7 @@ public final class Options extends Activity {
             boolean off = c == Config.SCENE && !"scene".equals(back) && !("image".equals(back) && !hasCustomWall)
                     || c == Config.GLASS && !hasWall && !"aurora".equals(back)
                     || c == Config.TONE && !hasWall
+                    || (c == Config.SAVER_LOOK || c == Config.SAVER_SHIFT) && "off".equals(cfg.get(Config.SAVER))
                     || (c == Config.DIM || c == Config.ROTATE)
                     && !"image".equals(back)
                     && !(c == Config.DIM && "scene".equals(back))
@@ -284,6 +409,7 @@ public final class Options extends Activity {
         if (n < 2) return true;
         int i = Arrays.asList(c.values).indexOf(cfg.get(c));
         cfg.set(c.key, c.values[((i + by) % n + n) % n]);
+        if (c == Config.BACKGROUND || c == Config.SCENE) cfg.followBackground();
         refresh();
         if (c == Config.LOCK && "on".equals(cfg.get(c))) {
             Toast.makeText(this, getString(R.string.lock_on, (int) (Home.UNLOCK_MS / 1000)),
@@ -389,11 +515,11 @@ public final class Options extends Activity {
             weatherLocationSheet("");
             return;
         }
-        final int gen = ++weatherSearchGen;
+        final int gen = ++netGen;
         Sheet busy = new Sheet(this, getString(R.string.weather_location),
                 getString(R.string.weather_searching, q)).wide(420);
-        busy.onCancel(() -> weatherSearchGen++);
-        busy.add(getString(R.string.cancel), () -> weatherSearchGen++);
+        busy.onCancel(() -> netGen++);
+        busy.add(getString(R.string.cancel), () -> netGen++);
         busy.show();
         final String lang = Locale.getDefault().getLanguage();
         try {
@@ -407,7 +533,7 @@ public final class Options extends Activity {
                 final List<Weather.Place> places = found;
                 runOnUiThread(() -> {
                     busy.dismiss();
-                    if (isDestroyed() || isFinishing() || gen != weatherSearchGen) return;
+                    if (isDestroyed() || isFinishing() || gen != netGen) return;
                     if (places == null) {
                         Toast.makeText(this, R.string.weather_search_failed, Toast.LENGTH_LONG).show();
                         return;
@@ -439,6 +565,34 @@ public final class Options extends Activity {
         if ("off".equals(cfg.get(Config.WEATHER))) cfg.set(Config.WEATHER.key, "on");
         refresh();
         Toast.makeText(this, getString(R.string.weather_location_saved, p.shortName()), Toast.LENGTH_SHORT).show();
+    }
+
+    /** Asks GitHub once, now, and says what it found. Installing stays with the user. */
+    private void checkUpdates() {
+        final int gen = ++netGen;
+        String title = getString(R.string.check_updates);
+        Sheet busy = new Sheet(this, title, getString(R.string.update_checking)).wide(420);
+        busy.onCancel(() -> netGen++);
+        busy.add(getString(R.string.cancel), () -> netGen++);
+        busy.show();
+        net.execute(() -> {
+            String found = null;
+            try {
+                found = Update.latest();
+            } catch (IOException | RuntimeException e) {
+                android.util.Log.i("cleartv", "update check: " + e);
+            }
+            final String latest = found;
+            runOnUiThread(() -> {
+                busy.dismiss();
+                if (isDestroyed() || isFinishing() || gen != netGen) return;
+                String have = Update.installed(this);
+                String text = latest == null ? getString(R.string.update_failed)
+                        : Update.newer(latest, have) ? getString(R.string.update_available, latest, have, Update.PAGE)
+                        : getString(R.string.update_none, have);
+                new Sheet(this, title, text).wide(460).add(getString(R.string.done), null).show();
+            });
+        });
     }
 
     private LinearLayout row() {
@@ -486,7 +640,10 @@ public final class Options extends Activity {
     private void reset() {
         new Sheet(this, getString(R.string.reset_title), getString(R.string.reset_message))
                 .add(getString(R.string.cancel), null)
-                .add(getString(R.string.reset), () -> cfg.removePrefix("name.", "apps.", "inputs.", IconPack.CHOSEN))
+                .add(getString(R.string.reset), () -> {
+                    cfg.removePrefix("name.", "apps.", "inputs.", IconPack.CHOSEN);
+                    refresh(); // rows name inputs, which have their own names back
+                })
                 .show();
     }
 

@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.graphics.PixelFormat;
 import android.os.Build;
 import android.os.Bundle;
@@ -22,11 +23,15 @@ import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 
+import java.io.File;
 import java.io.FileDescriptor;
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.text.SimpleDateFormat;
+import java.util.Collections;
 import java.util.Date;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Fire OS keeps HOME bound to Amazon's protected launcher and handles the HOME key before any
@@ -58,15 +63,18 @@ import java.util.Locale;
  * event at all (#251): the last window Guard saw is then ours, yet ours is not in front at the
  * wake. Ours is brought up if it has still not resumed {@link #UNSEEN_WAKE_MS} later. A wake into
  * an app is left alone: its window was the last one seen.
+ *
+ * "Amazon's home" stands for the TV's own home screen throughout: on an Android TV that is no
+ * Fire TV, {@link Stock} finds the one that came with it.
  */
 public final class Guard extends AccessibilityService {
-    static final String AMAZON = "com.amazon.tv.launcher";
-    private static final String AMAZON_HOME = "com.amazon.tv.launcher.ui.HomeActivity_vNext";
     private static final long COVER_MAX_MS = 1500;
     private static final long LAUNCH_FALLBACK_MS = 150;
     private static final long SHOWN_DELAY_MS = Build.VERSION.SDK_INT >= 34 ? 300 : 0;
     /** Ours normally resumes before the screen-on broadcast; this only waits for a late resume. */
     private static final long UNSEEN_WAKE_MS = 1000;
+    /** Started this soon after an update of this app, the service was ended by it. */
+    private static final long UPDATED_MS = 60_000;
     private static final int TRACE_SIZE = 40;
 
     private static volatile boolean paused;
@@ -96,6 +104,8 @@ public final class Guard extends AccessibilityService {
     private ViewTreeObserver.OnPreDrawListener pendingDraw;
     /** Uptime when the cover surface is visible to WindowManager; 0 until it draws. */
     private long coverReadyAt;
+    /** Package -> home class of the launcher to replace, see {@link Stock#homes}. */
+    private Map<String, String> stock = Collections.emptyMap();
     private boolean onAmazonHome;
     /** The last window seen was our home screen; false until one is seen. */
     private boolean lastSawHome;
@@ -181,6 +191,7 @@ public final class Guard extends AccessibilityService {
                 if (running != g || !homeInFront) return;
                 g.lastSawHome = true;
                 g.cancelRetry();
+                g.remember(true);
             });
         }
         return w;
@@ -196,6 +207,7 @@ public final class Guard extends AccessibilityService {
         Guard g = running;
         if (g != null) {
             g.handler.post(() -> {
+                if (running == g && !homeInFront) g.remember(false);
                 if (running != g || paused || !g.onAmazonHome || homeInFront) return;
                 g.homeRetry.request();
                 g.retryHome();
@@ -219,6 +231,16 @@ public final class Guard extends AccessibilityService {
         }
     }
 
+    /** Whether Android runs the service now; false also when :guard cannot be reached. */
+    static boolean bound(Context c) {
+        Bundle b = GuardBridge.call(c, GuardBridge.BOUND, null);
+        return b != null && b.getBoolean(GuardBridge.BOUND);
+    }
+
+    static boolean boundLocal() {
+        return running != null;
+    }
+
     static void clearWoke(Context c) {
         GuardBridge.call(c, GuardBridge.CLEAR_WOKE, null);
     }
@@ -235,20 +257,27 @@ public final class Guard extends AccessibilityService {
                 ActivityOptions.makeCustomAnimation(c, 0, 0).toBundle());
     }
 
-    static void amazon(Context c) {
+    /** Opens the TV's own home screen and leaves it there; false when there is none. */
+    static boolean stockHome(Context c) {
+        Map<String, String> homes = Stock.homes(c);
+        if (homes.isEmpty()) return false;
         pause(c);
         Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                .setPackage(AMAZON).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                .setPackage(homes.keySet().iterator().next()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             c.startActivity(i);
-        } catch (ActivityNotFoundException e) {
-            GuardBridge.call(c, GuardBridge.UNPAUSE, null);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            unpause(c);
+            return false;
         }
     }
 
     @Override
     protected void onServiceConnected() {
         running = this;
+        stock = Stock.homes(this);
+        if (!Stock.fire(this)) Log.i("cleartv", "guard: replaces " + stock);
         coverReadyAt = 0;
         View view = new View(this);
         view.setVisibility(View.GONE);
@@ -268,6 +297,39 @@ public final class Guard extends AccessibilityService {
         }
         registerReceiver(screenOn, new IntentFilter(Intent.ACTION_SCREEN_ON));
         Filter.watch(this);
+        if (updatedInFront()) {
+            log("updated while in front");
+            launchWhenCovered();
+        }
+    }
+
+    /** Whether our home was in front, kept over the end of both processes. */
+    private File frontMark() {
+        return new File(getNoBackupFilesDir(), "home-in-front");
+    }
+
+    private void remember(boolean front) {
+        try {
+            if (front) frontMark().createNewFile();
+            else frontMark().delete();
+        } catch (IOException e) {
+            Log.w("cleartv", "guard mark", e);
+        }
+    }
+
+    /**
+     * An update ends our home without a pause, and Amazon's takes its place before this service is
+     * back: no event names it, nor does a HOME press while it stays in front.
+     */
+    private boolean updatedInFront() {
+        if (homeInFront || !frontMark().exists()) return false;
+        try {
+            long age = System.currentTimeMillis()
+                    - getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime;
+            return age >= 0 && age < UPDATED_MS;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
     }
 
     @Override
@@ -298,7 +360,8 @@ public final class Guard extends AccessibilityService {
         CharSequence pkg = e.getPackageName(), cls = e.getClassName();
         if (pkg == null) return;
         log("window " + pkg + "/" + cls);
-        if (!AMAZON.contentEquals(pkg)) {
+        String home = stock.get(pkg.toString());
+        if (home == null) {
             if ("com.android.systemui".contentEquals(pkg) || "android".contentEquals(pkg)) return;
             boolean own = getPackageName().contentEquals(pkg);
             if (own && !OwnWindow.showsWhatIsInFront(cls, View.class.getName(),
@@ -314,7 +377,7 @@ public final class Guard extends AccessibilityService {
             return;
         }
         lastSawHome = false;
-        onAmazonHome = cls != null && AMAZON_HOME.contentEquals(cls);
+        onAmazonHome = cls != null && home.contentEquals(cls);
         if (paused || !onAmazonHome) {
             cancelRetry();
             return;

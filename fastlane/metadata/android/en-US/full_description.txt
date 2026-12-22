@@ -1,0 +1,10 @@
+A calm home screen for Fire TV: your apps, HDMI inputs, a large glass clock and the weather. No ads, no recommendations, no accounts, no analytics.
+
+* Frosted glass with refraction, computed on the CPU, so it works on Android 9 to 11
+* Built-in pictures with a live preview, your own photos, OLED black, accent colours that change daily
+* Screensaver with clock and weather, with optional burn-in protection
+* About 1 MB, plain Java, no libraries, nothing drawn while idle
+
+The network is used only for the weather (Open-Meteo), once you set a place, and for an update check when you press it.
+
+Taking over the HOME button needs adb once, see the project page. Other Android TVs are experimental.

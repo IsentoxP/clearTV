@@ -107,9 +107,9 @@ final class Library {
 
     /**
      * Opens the title in its app. The deep link goes to that app only; when the app does not
-     * answer it, the app opens on its own home screen instead.
+     * answer it, the app opens on its own home screen instead. False when nothing opened.
      */
-    static void open(Context c, Entry e) {
+    static boolean open(Context c, Entry e) {
         PackageManager pm = c.getPackageManager();
         int flags = Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP;
         if (!e.uri.isEmpty()) {
@@ -119,7 +119,7 @@ final class Library {
                 try {
                     c.startActivity(view.addFlags(flags));
                     Recent.opened(c, e.pkg);
-                    return;
+                    return true;
                 } catch (RuntimeException ignored) {
                     // falls back to the app itself (includes FileUriExposedException on API 24+)
                 }
@@ -127,12 +127,13 @@ final class Library {
         }
         Intent app = pm.getLeanbackLaunchIntentForPackage(e.pkg);
         if (app == null) app = pm.getLaunchIntentForPackage(e.pkg);
-        if (app == null) return;
+        if (app == null) return false;
         try {
             c.startActivity(app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED));
             Recent.opened(c, e.pkg);
+            return true;
         } catch (RuntimeException ignored) {
-            // nothing else to try
+            return false; // nothing else to try
         }
     }
 }

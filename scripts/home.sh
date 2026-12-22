@@ -26,6 +26,39 @@ start_home() {
   return 0
 }
 
+# Whether this is a Fire TV. Same signs as Stock.java in the app.
+on_fire() {
+  if [[ -z ${is_fire:-} ]]; then
+    is_fire=0
+    if sh_ pm list features 2>/dev/null | tr -d '\r' | grep -xF 'feature:amazon.hardware.fire_tv' >/dev/null ||
+       sh_ pm path com.amazon.tv.launcher 2>/dev/null | grep '^package:' >/dev/null; then is_fire=1; fi
+  fi
+  [[ $is_fire == 1 ]]
+}
+
+# Fire OS ignores the default home app, other Android TVs follow it. The one set before
+# clearTV is kept in cleartv_previous_home, and --undo puts it back.
+remember_home() {
+  local now
+  now=$(sh_ cmd package resolve-activity --brief -a android.intent.action.MAIN \
+    -c android.intent.category.HOME 2>/dev/null | tr -d '\r' | tail -1 || true)
+  case $now in
+    "$PKG"/*|android/*) ;;   # ours already, or Android's "choose an app" screen
+    */*) sh_ settings put global cleartv_previous_home "$now" >/dev/null || true ;;
+  esac
+}
+
+restore_home() {
+  local was
+  was=$(sh_ settings get global cleartv_previous_home 2>/dev/null | tr -d '\r' || true)
+  case $was in
+    */*)
+      sh_ cmd package set-home-activity "$was" >/dev/null 2>&1 || true
+      sh_ settings delete global cleartv_previous_home >/dev/null 2>&1 || true ;;
+    *) echo "note: the home app set before clearTV is not known; choose it in the TV's settings (Apps > Default apps)" ;;
+  esac
+}
+
 # Alarms normally fire no sooner than 5 s from now; the home switch needs them immediate.
 # Android 11 and older read min_futurity from settings global alarm_manager_constants.
 # Android 12 and later ignore that setting and read DeviceConfig alarm_manager instead.

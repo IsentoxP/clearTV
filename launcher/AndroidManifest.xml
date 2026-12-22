@@ -10,7 +10,8 @@
          A normal permission, granted at install, with no prompt. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Options › Weather fetches the weather from api.open-meteo.com, only while
-         the home screen is in front. Nothing else in the app uses the network. -->
+         the home screen is in front. Weather location and Check for updates ask once when pressed.
+         Nothing else in the app uses the network. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Puts ADB debugging back on after a reboot (see Adb.java). Only adb can
          grant it (pm grant ... WRITE_SECURE_SETTINGS); without the grant nothing happens. -->

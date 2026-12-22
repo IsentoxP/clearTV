@@ -3,7 +3,7 @@
 #   ./launcher/install.sh            install launcher/prebuilt/cleartv-home.apk, take over HOME
 #   ./launcher/install.sh --build    build it first (glass-tools/build-apk.sh, Linux or WSL)
 #   ./launcher/install.sh --apk F   install this APK file instead
-#   ./launcher/install.sh --undo     hand HOME back to Amazon's launcher
+#   ./launcher/install.sh --undo     hand HOME back to the TV's own launcher
 # Pick the device with ADB_SERIAL when more than one is connected.
 set -euo pipefail
 ORIG_PWD=$PWD
@@ -42,7 +42,9 @@ state=$(adb_ get-state 2>/dev/null | tr -d '\r' || true)
 
 dev_sdk=$(sh_ getprop ro.build.version.sdk | tr -d '\r')
 case $dev_sdk in ''|*[!0-9]*) dev_sdk=28 ;; esac
-[[ $dev_sdk -ge 28 ]] || { echo "error: clearTV home needs Fire OS 7 or 8 (this TV: sdk $dev_sdk)" >&2; exit 1; }
+[[ $dev_sdk -ge 28 ]] || { echo "error: clearTV home needs Fire OS 7 or 8, or Android TV 9 and later (this TV: sdk $dev_sdk)" >&2; exit 1; }
+os="Fire OS"
+if ! on_fire; then os="this TV"; fi
 
 # Some builds' `settings` command silently drops writes to enabled_accessibility_services
 # (exit code 0, value unchanged); the settings content provider still takes them.
@@ -87,8 +89,9 @@ if [[ $mode == undo ]]; then
   set_futurity off
   set_guard ""
   sh_ dumpsys deviceidle whitelist -$PKG >/dev/null 2>&1 || true
+  if ! on_fire; then restore_home; fi
   sh_ am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null 2>&1 || true
-  echo "HOME handed back to Amazon's launcher (clearTV home stays installed: adb uninstall $PKG)"
+  echo "HOME handed back to the TV's own launcher (clearTV home stays installed: adb uninstall $PKG)"
   exit 0
 fi
 
@@ -131,6 +134,10 @@ sh_ dumpsys deviceidle whitelist +$PKG >/dev/null
 sh_ appops set $PKG AUTO_START allow >/dev/null 2>&1 || true
 sh_ appops write-settings >/dev/null 2>&1 || true
 
+if ! on_fire; then
+  echo "note: this is not a Fire TV. clearTV home on other Android TVs is experimental."
+  remember_home
+fi
 sh_ cmd package set-home-activity $PKG/.Home >/dev/null 2>&1 || true
 set_futurity on
 set_guard $GUARD
@@ -154,7 +161,7 @@ for attempt in 1 2 3; do
   [[ $bound == 1 ]] && break
 done
 if [[ $bound == 0 ]]; then
-  echo "error: Fire OS did not bind the HOME guard ($GUARD)." >&2
+  echo "error: $os did not bind the HOME guard ($GUARD)." >&2
   denied=$(sh_ logcat -d -b all | grep A11yAuthorizer | grep -c "$PKG" || true)
   if [[ ${denied:-0} -gt 0 ]]; then
     echo "  this build only runs accessibility services Amazon trusts (FireOSFwk A11yAuthorizer)," >&2
@@ -166,6 +173,7 @@ if [[ $bound == 0 ]]; then
   fi
   set_futurity off
   set_guard ""
+  if ! on_fire; then restore_home; fi
   exit 1
 fi
 start_home $PKG/.Home

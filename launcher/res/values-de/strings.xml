@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- guard_label stays English: scripts/accessibility.sh finds the service by it. -->
-    <string name="guard_description">Sendet die HOME-Taste an den clearTV-Startbildschirm statt an den von Amazon. Der Dienst liest keine Bildschirminhalte.</string>
+    <string name="guard_description">Sendet die HOME-Taste an den clearTV-Startbildschirm statt an den des TVs. Der Dienst liest keine Bildschirminhalte.</string>
 
     <!-- Home screen -->
     <string name="options">Optionen</string>
@@ -45,13 +45,20 @@
     <string name="export_settings">Einstellungen für „adb pull“ exportieren</string>
     <string name="export_done">Gespeichert unter %1$s</string>
     <string name="export_failed">Die Kopie konnte nicht geschrieben werden</string>
+    <string name="check_updates">Nach Updates suchen</string>
+    <string name="update_checking">GitHub wird gefragt…</string>
+    <string name="update_none">clearTV %1$s ist die neueste Version.</string>
+    <string name="update_available">clearTV %1$s ist verfügbar, auf diesem TV läuft %2$s.\n\nInstallieren Sie es vom Computer aus mit install.bat oder launcher/install.sh oder mit Obtainium.\n%3$s</string>
+    <string name="update_failed">GitHub hat nicht geantwortet. Prüfen Sie die Verbindung und versuchen Sie es erneut.</string>
+    <string name="preview_hint">OK übernimmt dieses Motiv  ·  Zurück behält das bisherige</string>
+    <string name="open_stock_home">Eigenen Startbildschirm des TVs öffnen</string>
     <string name="open_amazon_home">Amazon Startbildschirm öffnen</string>
     <string name="done">Fertig</string>
     <string name="reset_title">Layout des Startbildschirms zurücksetzen?</string>
     <string name="reset_message">Reihenfolge, Namen, ausgewählte Symbole und ausgeblendete Kacheln werden auf Standard zurückgesetzt. Farben und Größen bleiben erhalten.</string>
     <string name="reset">Zurücksetzen</string>
     <string name="lock_on">Optionen und Einstellungen sind jetzt auf dem Startbildschirm ausgeblendet. Halten Sie ☰ Menü für %1$d Sekunden gedrückt, um hierher zurückzukommen.</string>
-    <string name="about">Einstellungsdatei: %1$s\nEin Hintergrundbild: Benennen Sie es exakt als wallpaper.jpg (oder .png) und legen Sie es in diesen Ordner\nMehrere Hintergrundbilder: Legen Sie sie in %2$s/ mit beliebigen Namen ab und wählen Sie, wie es gewechselt werden soll\nDann Hintergrund › „Bilddatei“ oder „Bild mit App-Farbe“ wählen. Keine Berechtigung erforderlich\nUnter Fire OS 8 kann adb auf diesen Ordner nicht zugreifen; verwenden Sie stattdessen %3$s (Einstellungen exportieren legt eine Kopie dort ab)\n„Bild mit App-Farbe“ nutzt Graphit, bis Sie ein Hintergrundbild hinzufügen\nBibliotheksbanner: Legen Sie Bilder und %4$s in %5$s/ in diesem Ordner ab\nSymbolpaket: Installieren Sie eines und wählen Sie es oben aus; halten Sie OK auf einer Kachel › Symbol gedrückt, um das Symbol einer App zu wählen\nInternet nur für das Wetter (Open-Meteo), sobald ein Ort eingestellt ist. Kein Tracking, keine Werbung, keine Accounts.</string>
+    <string name="about">Einstellungsdatei: %1$s\nEin Hintergrundbild: Benennen Sie es exakt als wallpaper.jpg (oder .png) und legen Sie es in diesen Ordner\nMehrere Hintergrundbilder: Legen Sie sie in %2$s/ mit beliebigen Namen ab und wählen Sie, wie es gewechselt werden soll\nDann Hintergrund › „Bilddatei“ oder „Bild mit App-Farbe“ wählen. Keine Berechtigung erforderlich\nUnter Fire OS 8 kann adb auf diesen Ordner nicht zugreifen; verwenden Sie stattdessen %3$s (Einstellungen exportieren legt eine Kopie dort ab)\n„Bild mit App-Farbe“ nutzt Graphit, bis Sie ein Hintergrundbild hinzufügen\nBibliotheksbanner: Legen Sie Bilder und %4$s in %5$s/ in diesem Ordner ab\nSymbolpaket: Installieren Sie eines und wählen Sie es oben aus; halten Sie OK auf einer Kachel › Symbol gedrückt, um das Symbol einer App zu wählen\nInternet nur für das Wetter (Open-Meteo), sobald ein Ort eingestellt ist, und für „Nach Updates suchen“ (GitHub), wenn Sie es drücken. Kein Tracking, keine Werbung, keine Accounts.</string>
 
     <string name="icon_for">Symbol für %1$s</string>
     <string name="icon_filter">Nach Name filtern</string>
@@ -77,11 +84,18 @@
     <string name="choice_accent_pink">Rosa</string>
     <string name="choice_accent_violet">Violett</string>
     <string name="choice_accent_daily">Wechselnd</string>
+    <string name="choice_accent_match">Passend zum Hintergrund</string>
     <string name="choice_screensaver">Bildschirmschoner</string>
     <string name="choice_screensaver_off">Aus</string>
     <string name="choice_screensaver_3">3 Min.</string>
     <string name="choice_screensaver_5">5 Min.</string>
     <string name="choice_screensaver_10">10 Min.</string>
+    <string name="choice_saver_look">Hintergrund des Bildschirmschoners</string>
+    <string name="choice_saver_look_picture">Startbildschirm</string>
+    <string name="choice_saver_look_black">Schwarz (OLED)</string>
+    <string name="choice_saver_shift">Schoner: Einbrennschutz</string>
+    <string name="choice_saver_shift_off">Aus</string>
+    <string name="choice_saver_shift_on">Ein</string>
     <string name="choice_tiles">Kachelgröße</string>
     <string name="choice_tiles_small">Klein</string>
     <string name="choice_tiles_medium">Mittel</string>
@@ -155,7 +169,7 @@
     <string name="choice_idle_input_off">Aus</string>
     <string name="choice_idle_input_minutes">%1$s Min.</string>
     <string name="choice_background">Hintergrund</string>
-    <string name="choice_background_black">Schwarz</string>
+    <string name="choice_background_black">Schwarz (OLED)</string>
     <string name="choice_background_graphite">Graphit</string>
     <string name="choice_background_midnight">Mitternacht</string>
     <string name="choice_background_image">Bilddatei</string>
@@ -215,6 +229,8 @@
     <string name="choice_scene_graphit">Graphit</string>
     <string name="choice_scene_schiefer">Schiefer</string>
     <string name="choice_scene_nebel_akzent">Nebel im Akzent</string>
+    <string name="choice_scene_duene">Düne</string>
+    <string name="choice_scene_seide">Mitternachtsseide</string>
     <string name="choice_scene_auto">Nach Tageszeit</string>
     <string name="forecast_title">Wetter</string>
     <string name="forecast_today">Heute</string>

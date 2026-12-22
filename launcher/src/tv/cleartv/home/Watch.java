@@ -11,7 +11,6 @@ import android.content.pm.PackageManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.provider.Settings;
 import android.util.Log;
 
 import java.net.NetworkInterface;
@@ -272,7 +271,11 @@ final class Watch {
             return null;
         }
         if (Adb.allowed(c)) Adb.keep(c);
-        boolean adb = Settings.Global.getInt(c.getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1;
+        // ADB that is off is only worth a hint to someone who relies on it: the full setup, or the
+        // grant that keeps it on. With just the launcher installed, switching it off is sensible.
+        boolean adb = !filter && !Adb.allowed(c) || Adb.on(c);
+        // Which system apps are off is Amazon's business only; other TVs ship with some disabled.
+        if (!Stock.fire(c)) disabledNow.clear();
         // Re-read expected under LOCK only for the fast merge/save so accept() on the UI thread
         // never blocks behind the 90-second VPN grace sleep or package queries.
         Set<String> backSet = new HashSet<>();

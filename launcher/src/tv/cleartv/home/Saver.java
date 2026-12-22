@@ -10,13 +10,15 @@ import android.widget.TextView;
  * Options › Screensaver: after some minutes on the home screen with no key pressed, only the
  * clock, the date and the weather stay, large and centred over the background under a light
  * shade. A view over the home screen, not a DreamService: it is no user activity, so Fire OS
- * still switches the panel off at its own sleep time. It draws only when the clock changes;
- * the panel is LCD, so nothing has to wander against burn-in.
+ * still switches the panel off at its own sleep time. It draws only when the clock changes.
+ * For OLED panels it can be pure black ({@link #black}) and move its text a little in that same
+ * frame ({@link #drift}), so no pixel shows the same thing all evening.
  */
 final class Saver extends FrameLayout {
     final TextView clock, date, weather;
     private final LinearLayout weatherRow;
     private final WeatherView.Icon icon;
+    private final LinearLayout group;
     private boolean on;
     private Runnable onDismiss;
 
@@ -26,10 +28,10 @@ final class Saver extends FrameLayout {
 
     Saver(Context c) {
         super(c);
-        setBackgroundColor(0x59000000); // the picture stays, a little quieter
+        black(false);
         setAlpha(0f);
         setVisibility(GONE);
-        LinearLayout group = new LinearLayout(c);
+        group = new LinearLayout(c);
         group.setOrientation(LinearLayout.VERTICAL);
         group.setGravity(Gravity.CENTER_HORIZONTAL);
         date = Ui.text(c, 22, 0xCCFFFFFF, Ui.BOLD);
@@ -59,6 +61,23 @@ final class Saver extends FrameLayout {
         group.addView(weatherRow, wlp);
         ((LinearLayout.LayoutParams) clock.getLayoutParams()).topMargin = Ui.dp(c, 6);
         addView(group, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+    }
+
+    /** Black hides the home screen completely; otherwise its picture stays, a little quieter. */
+    void black(boolean on) {
+        setBackgroundColor(on ? 0xFF000000 : 0x59000000);
+    }
+
+    /** How far the text wanders to either side, in dp: more than the width of the clock's strokes. */
+    private static final float DRIFT_X = 96, DRIFT_Y = 40;
+
+    /** Moves the text to its place for this minute of the day, or back to the middle. */
+    void drift(boolean on, int minute) {
+        // Two slow swings whose periods share no factor: the path covers the whole area.
+        float x = on ? DRIFT_X * (float) Math.sin(2 * Math.PI * minute / 61) : 0;
+        float y = on ? DRIFT_Y * (float) Math.sin(2 * Math.PI * minute / 43) : 0;
+        group.setTranslationX(Ui.dp(getContext(), x));
+        group.setTranslationY(Ui.dp(getContext(), y));
     }
 
     boolean showing() {
