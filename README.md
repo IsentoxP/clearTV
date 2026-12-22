@@ -50,6 +50,9 @@ Dock, clock and focus lens bend the picture behind them, and the app tiles are c
 | **Weather** | Hourly curve, four days, sunrise and sunset from [Open-Meteo](https://open-meteo.com), in °C or °F. Off until you choose a city |
 | **Screensaver** | Glass clock, date and weather; pure black and burn-in protection for OLED |
 | **Evening mode** | A warm, dim veil from 21:30 |
+| **Folders** | Optional: group apps in a glass folder, or show each group as its own row |
+| **Now playing** | Optional: a small glass card while music or a video plays in the background |
+| **Quick settings** | Network, Bluetooth, volume, evening mode and screensaver behind the gear |
 | **Inputs** | HDMI and Live TV right on the home screen |
 | **HOME button** | Opens clearTV instead of Amazon's home. The guard behind it is a separate process of about 10 MB that never reads screen content |
 
@@ -145,7 +148,7 @@ You can set up clearTV from an Android phone on the same Wi-Fi network without a
 
 ### Other Android TVs (experimental)
 
-The launcher alone also installs on Android TV and Google TV from Android 9: `./launcher/install.sh` or **Launcher Only** in `install.bat`. It finds the TV's own home screen instead of Amazon's, and `--undo` puts it back. This has not been tested on such a device yet, so reports are welcome. Debloat, lockdown and the DNS filter setup are for Fire OS only.
+The launcher alone also installs on Android TV and Google TV from Android 9: `./launcher/install.sh` or **Launcher Only** in `install.bat`. It finds the TV's own home screen instead of Amazon's, and `--undo` puts it back. This has not been tested on such a device yet, so [reports are welcome](docs/DEVICES.md#add-your-device). Debloat, lockdown and the DNS filter setup are for Fire OS only.
 
 ---
 
@@ -158,7 +161,9 @@ Open **Options** (top-right pill) with your remote: glass, accent color, picture
 | Remote Button | Action |
 |---|---|
 | **OK** | Launch app, switch HDMI input, or open the forecast when on the weather row |
-| **Hold OK** / **☰ Menu** | Move, rename, pick icon, hide tile, or open Android App Info |
+| **Hold OK** / **☰ Menu** | Move, rename, put in a folder, pick icon, hide tile, or open Android App Info |
+| **OK on the gear** | Quick settings; hold OK for the TV's own settings |
+| **OK on the Now playing card** | Open the app; hold OK to pause or play |
 | **Up** | Jump to weather row, then Options, Settings, and Protection status |
 | **Back** | Jump straight back to the first tile |
 | **Hold HOME** | Amazon’s quick settings menu (stays untouched) |
@@ -191,6 +196,23 @@ adb shell pm grant tv.cleartv.home android.permission.WRITE_SECURE_SETTINGS
 ```
 
 To revoke it later, run the same command with `pm revoke`.
+
+</details>
+
+<details>
+<summary><b>🎵 Turn on the Now playing card</b></summary>
+
+<br>
+
+Android tells an app what other apps are playing only with notification access, so the card stays off until you allow it once:
+
+```sh
+adb shell cmd notification allow_listener tv.cleartv.home/tv.cleartv.home.MediaAccess
+```
+
+`./launcher/install.sh --now-playing` does the same. clearTV reads no notifications: the service behind this access disconnects itself as soon as Android starts it. To take it back, use `disallow_listener` or `./launcher/install.sh --now-playing off`.
+
+The card shows for apps that keep playing after you press HOME, as most music apps do. Many video apps pause then, so there is nothing to show.
 
 </details>
 
@@ -257,6 +279,7 @@ Run `./scripts/verify.sh` first — every `FAIL` line points straight to the cau
 | [launcher/README.md](launcher/README.md) | All launcher options, `home.conf`, Art Mode, Library banner, icon packs & building from source |
 | [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) | How the five no-root layers work together |
 | [docs/FAQ.md](docs/FAQ.md) | Frequently asked questions on safety, apps, and day-to-day use |
+| [docs/DEVICES.md](docs/DEVICES.md) | Tested devices, and how to report yours |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Detailed diagnostics and recovery steps |
 | [docs/YOUTUBE.md](docs/YOUTUBE.md) | Ad-free YouTube without Shorts on Fire TV (SmartTube) |
 | [docs/WHY-NOT-REPLACE-OS.md](docs/WHY-NOT-REPLACE-OS.md) | Why Fire OS cannot simply be replaced with a custom ROM |

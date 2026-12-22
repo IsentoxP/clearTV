@@ -267,4 +267,37 @@
     <string name="hint_back_one">Amazon hat eine App wieder eingeschaltet: %1$s</string>
     <string name="hint_filter">Der DNS-Filter läuft nicht</string>
     <string name="hint_adb">ADB ist aus</string>
+
+    <!-- Folders, Now playing, quick settings -->
+    <string name="folder">Ordner</string>
+    <string name="folder_new">Neuer Ordner</string>
+    <string name="folder_add">In Ordner legen</string>
+    <string name="folder_out">Aus Ordner nehmen</string>
+    <string name="folder_edit">Ordner bearbeiten</string>
+    <string name="folder_apps">Apps auswählen</string>
+    <string name="folder_dissolve">Ordner auflösen</string>
+    <string name="choice_folders">Ordner anzeigen als</string>
+    <string name="choice_folders_tile">Kachel</string>
+    <string name="choice_folders_row">Eigene Reihe</string>
+    <string name="choice_now_playing">Karte „Läuft gerade“</string>
+    <string name="choice_now_playing_on">Angezeigt</string>
+    <string name="choice_now_playing_off">Ausgeblendet</string>
+    <string name="now_playing_access">Android muss das einmal erlauben: am Computer launcher/install.sh --now-playing ausführen.</string>
+    <string name="quick_wifi">WLAN</string>
+    <string name="quick_cable">LAN-Kabel</string>
+    <string name="quick_bluetooth">Bluetooth</string>
+    <string name="quick_volume">Lautstärke</string>
+    <string name="quick_percent">%1$d %%</string>
+    <string name="quick_connected">Verbunden</string>
+    <string name="quick_not_connected">Nicht verbunden</string>
+    <string name="quick_strong">Starkes Signal</string>
+    <string name="quick_good">Gutes Signal</string>
+    <string name="quick_weak">Schwaches Signal</string>
+    <string name="quick_no_device">Kein Gerät verbunden</string>
+    <string name="quick_devices">%1$d Geräte</string>
+    <string name="quick_saver">Schoner</string>
+    <string name="quick_saver_now">Jetzt starten</string>
+    <string name="quick_display">Bild und Ton</string>
+    <string name="quick_device">Dieser TV</string>
+    <string name="quick_all">Weitere</string>
 </resources>

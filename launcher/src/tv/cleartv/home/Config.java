@@ -93,6 +93,12 @@ final class Config {
     static final Choice ALL_APPS = new Choice("all_apps", "All apps section", "off",
             new String[] {"off", "on"},
             new String[] {"Hidden", "Shown"});
+    /** The user's folders ({@link Catalog#groups}): a tile that opens, or a row of their own under the apps. */
+    static final Choice FOLDERS = new Choice("folders", "Show folders as", "tile",
+            new String[] {"tile", "row"}, new String[] {"Tile", "Own row"});
+    /** The card with what plays in the background (NowPlaying); needs notification access. */
+    static final Choice PLAYING = new Choice("now_playing", "Now playing card", "on",
+            new String[] {"on", "off"}, new String[] {"Shown", "Hidden"});
     static final Choice LABELS = new Choice("labels", "App names", "focus",
             new String[] {"focus", "always", "never"},
             new String[] {"On focus", "Always", "Never"});

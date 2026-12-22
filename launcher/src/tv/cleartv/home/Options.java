@@ -56,6 +56,8 @@ public final class Options extends Activity {
     /** The picture asked for last; io skips one that has been stepped past already. */
     private volatile String shownGlass;
     private boolean hasWall, hasCustomWall;
+    /** Notification access is granted, which the Now playing card needs. */
+    private boolean mediaAccess;
     private final Handler ui = new Handler(Looper.getMainLooper());
     /** Options › Picture, OK: the strip of pictures along the bottom; null while it is closed. */
     private GlassPanel strip;
@@ -112,7 +114,7 @@ public final class Options extends Activity {
         Config.Choice idle = inputs.isEmpty() ? null : Input.idleChoice(cfg);
 
         add(list, R.string.group_design, Config.GLASS, Config.ACCENT, Config.TILES, Config.LAYOUT,
-                Config.POSITION, Config.LABELS, Config.TILE_STYLE, Config.LOGOS, Config.CHIPS, Config.CLOCK, Config.PLACE, Config.GREETING, Config.WEATHER);
+                Config.POSITION, Config.LABELS, Config.TILE_STYLE, Config.LOGOS, Config.CHIPS, Config.CLOCK, Config.PLACE, Config.GREETING, Config.PLAYING, Config.WEATHER);
         list.addView(weatherLocationRow());
         list.addView(choice(Config.WEATHER_UNIT));
         for (Config.Choice c : new Config.Choice[] {Config.SAVER, Config.SAVER_LOOK, Config.SAVER_SHIFT,
@@ -128,7 +130,7 @@ public final class Options extends Activity {
             cfg.nextWallpaper();
             refresh();
         }));
-        add(list, R.string.group_apps, Config.ORDER, Config.ALL_APPS, Config.LIBRARY, Config.ART);
+        add(list, R.string.group_apps, Config.ORDER, Config.FOLDERS, Config.ALL_APPS, Config.LIBRARY, Config.ART);
         LinearLayout packRow = new LinearLayout(this);
         packRow.setOrientation(LinearLayout.VERTICAL);
         list.addView(packRow);
@@ -241,6 +243,7 @@ public final class Options extends Activity {
     protected void onResume() {
         super.onResume();
         cfg.refresh();
+        mediaAccess = NowPlaying.allowed(this);
         refresh();
     }
 
@@ -371,6 +374,8 @@ public final class Options extends Activity {
             boolean off = c == Config.SCENE && !"scene".equals(back) && !("image".equals(back) && !hasCustomWall)
                     || c == Config.GLASS && !hasWall
                     || c == Config.TONE && !hasWall
+                    || c == Config.PLAYING && !mediaAccess
+                    || c == Config.FOLDERS && Catalog.groups(cfg).isEmpty()
                     || c == Config.WEATHER_UNIT && ("off".equals(cfg.get(Config.WEATHER)) || weatherPlaceSummary() == null)
                     || (c == Config.SAVER_LOOK || c == Config.SAVER_SHIFT) && "off".equals(cfg.get(Config.SAVER))
                     || (c == Config.DIM || c == Config.ROTATE)
@@ -400,6 +405,9 @@ public final class Options extends Activity {
         }
         if (c == Config.BACKGROUND || c == Config.SCENE) cfg.followBackground();
         refresh();
+        if (c == Config.PLAYING && "on".equals(cfg.get(c)) && !mediaAccess) {
+            Toast.makeText(this, R.string.now_playing_access, Toast.LENGTH_LONG).show();
+        }
         if (c == Config.LOCK && "on".equals(cfg.get(c))) {
             Toast.makeText(this, getString(R.string.lock_on, (int) (Home.UNLOCK_MS / 1000)),
                     Toast.LENGTH_LONG).show();
@@ -634,7 +642,7 @@ public final class Options extends Activity {
         new Sheet(this, getString(R.string.reset_title), getString(R.string.reset_message))
                 .add(getString(R.string.cancel), null)
                 .add(getString(R.string.reset), () -> {
-                    cfg.removePrefix("name.", "apps.", "inputs.", IconPack.CHOSEN);
+                    cfg.removePrefix("name.", "apps.", "inputs.", "group", IconPack.CHOSEN);
                     refresh(); // rows name inputs, which have their own names back
                 })
                 .show();

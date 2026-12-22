@@ -122,6 +122,18 @@ public final class Home extends Activity {
     private final ExecutorService net = Executors.newSingleThreadExecutor();
     private Meter meter;
     private Row apps, allApps, inputs;
+    /** Options › Show folders as › Own row: one row for each folder, in {@link #groupBox}. */
+    private final List<Row> groupRows = new ArrayList<>();
+    private LinearLayout groupBox;
+    /** What lies over the page, which fades out below it: an open folder or the quick settings. */
+    private FrameLayout layer;
+    private Row folder;
+    private Quick quick;
+    private int pageFocus;
+    private TextView gear;
+    private NowPlaying playing;
+    /** Under the chips: what plays, and the watch's hint. */
+    private LinearLayout side;
     private Hero hero;
     /** Options › Home position › Bottom: the empty stretch between the clock and the rows. */
     private View spacer;
@@ -281,15 +293,17 @@ public final class Home extends Activity {
         /** {@code text} over the dock, or only a gap where the docks speak for themselves. */
         void look(boolean named, String text) {
             boolean gridMode = "grid".equals(cfg.get(Config.LAYOUT));
+            boolean open = this == folder; // alone in the middle of the screen
             int edge = dp(56);
             title.setText(named ? text == null ? name : text : "");
-            title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, named ? 14 : 1);
-            title.setGravity(gridMode ? Gravity.START : Gravity.CENTER_HORIZONTAL);
-            title.setPadding(edge, dp(named ? 16 : 12), edge, dp(named ? 8 : 0));
+            title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, open ? 26 : named ? 14 : 1);
+            if (open) title.setTextColor(Ui.TEXT);
+            title.setGravity(gridMode && !open ? Gravity.START : Gravity.CENTER_HORIZONTAL);
+            title.setPadding(edge, dp(named ? 16 : 12), edge, dp(open ? 20 : named ? 8 : 0));
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) panel.getLayoutParams();
             int width = gridMode ? MATCH : WRAP;
             // The docks share the edge the clock stands on.
-            int gravity = "center".equals(clockPlace()) ? Gravity.CENTER_HORIZONTAL : Gravity.START;
+            int gravity = open || "center".equals(clockPlace()) ? Gravity.CENTER_HORIZONTAL : Gravity.START;
             if (lp.width != width || lp.gravity != gravity) {
                 lp.width = width;
                 lp.gravity = gravity;
@@ -372,10 +386,12 @@ public final class Home extends Activity {
         boolean cornerIcon = "afterglow".equals(cfg.get(Config.TILE_STYLE));
         List<Item> first = new ArrayList<>();
         List<Runnable> jobs = new ArrayList<>();
-        for (Item it : Catalog.visible(cfg, Catalog.APPS, apps.all, recentFor(Catalog.APPS))) {
+        for (Item tile : Catalog.visible(cfg, Catalog.APPS, apps.all, recentFor(Catalog.APPS))) {
             if (fit-- <= 0) break;
-            first.add(it);
-            jobs.add(artJob(it, cornerIcon));
+            for (Item it : pictured(tile)) {
+                first.add(it);
+                jobs.add(artJob(it, cornerIcon));
+            }
         }
         if (first.isEmpty()) return;
         for (Item it : first) it.artRequested = true;
@@ -395,6 +411,12 @@ public final class Home extends Activity {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    /** The apps whose pictures a tile shows: itself, or the first ones of a folder. */
+    private static List<Item> pictured(Item it) {
+        if (it.members == null) return java.util.Collections.singletonList(it);
+        return it.members.subList(0, Math.min(Tile.MINIS, it.members.size()));
     }
 
     /** Starts loading the wallpaper + glass cache in parallel with Catalog.apps() during onCreate(). */
@@ -539,10 +561,18 @@ public final class Home extends Activity {
         tick();
         showWatch();
         current = this;
+        ui.post(this::listen);
         if (lastWokeAt != 0 && SystemClock.elapsedRealtime() - lastWokeAt < WAKE_WINDOW_MS) fadePending = true;
         fadeIn();
         if (!language.equals(cfg.get(Config.LANGUAGE))) ui.post(this::recreate);
         if (!wakeInput()) scheduleIdle();
+    }
+
+    /** Options › Now playing card: after the first frame, it asks another process. */
+    private void listen() {
+        if (!resumed) return;
+        if ("on".equals(cfg.get(Config.PLAYING))) playing.start();
+        else playing.off();
     }
 
     /** Guard saw the screen come on while this screen was already resumed. */
@@ -623,7 +653,12 @@ public final class Home extends Activity {
     }
 
     private void showSaver() {
-        if (!resumed || saver.showing() || saverMs() <= 0 || Sheet.anyOpen()) return;
+        if (saverMs() > 0) startSaver();
+    }
+
+    private void startSaver() {
+        if (!resumed || saver.showing() || Sheet.anyOpen()) return;
+        closeLayer();
         saverText();
         boolean black = "black".equals(cfg.get(Config.SAVER_LOOK));
         saver.black(black);
@@ -718,6 +753,8 @@ public final class Home extends Activity {
         ui.removeCallbacks(saverOn);
         saverKey = -1;
         hideSaver();
+        closeLayer();
+        playing.stop();
         hero.stop();
         backdrop.pause();
         stopColorAnimation();
@@ -770,7 +807,8 @@ public final class Home extends Activity {
 
     @Override
     public void onBackPressed() {
-        focusFirst();
+        if (layer != null) closeLayer();
+        else focusFirst();
     }
 
     @Override
@@ -979,10 +1017,12 @@ public final class Home extends Activity {
                     for (TextView c : chips) if (c.getVisibility() == View.VISIBLE) return c;
                 }
                 if (focused == hero && direction != View.FOCUS_DOWN) return focused;
-                if (direction == View.FOCUS_DOWN && (chips.contains(focused) || focused == weather) && heroShown()) {
-                    return hero;
+                if (direction == View.FOCUS_DOWN && chips.contains(focused) && playing.target() != null) {
+                    return playing.target();
                 }
-                if (direction == View.FOCUS_DOWN && (chips.contains(focused) || focused == hero || focused == weather)) {
+                boolean top = chips.contains(focused) || focused == weather || playing.focused();
+                if (direction == View.FOCUS_DOWN && top && heroShown()) return hero;
+                if (direction == View.FOCUS_DOWN && (top || focused == hero)) {
                     View remembered = rememberedTile(lastFocusedKind);
                     if (remembered != null) return remembered;
                     for (Row row : rows()) {
@@ -1098,8 +1138,13 @@ public final class Home extends Activity {
         chipBar.addView(artChip);
         chipBar.addView(chip(getString(R.string.options), R.drawable.chip_options, R.drawable.chip_options_mark,
                 v -> startActivity(new Intent(this, Options.class))));
-        chipBar.addView(chip(getString(R.string.settings), R.drawable.chip_settings, R.drawable.chip_settings_mark,
-                v -> openSettings()));
+        gear = chip(getString(R.string.settings), R.drawable.chip_settings, R.drawable.chip_settings_mark,
+                v -> openQuick());
+        gear.setOnLongClickListener(v -> {
+            openSettings();
+            return true;
+        });
+        chipBar.addView(gear);
         shieldChip = chip(getString(R.string.shield), R.drawable.chip_shield, R.drawable.chip_shield_mark,
                 v -> shieldSheet());
         chipBar.addView(shieldChip);
@@ -1112,9 +1157,14 @@ public final class Home extends Activity {
         hintText.setEllipsize(android.text.TextUtils.TruncateAt.END);
         hint.addView(hintText);
         hint.setVisibility(View.GONE);
-        FrameLayout.LayoutParams hintLp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP | Gravity.END);
-        hintLp.topMargin = dp(66);
-        head.addView(hint, hintLp);
+        playing = new NowPlaying(this, ui, io, this::openPlaying);
+        side = new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        side.addView(playing.view, new LinearLayout.LayoutParams(WRAP, WRAP));
+        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(WRAP, WRAP);
+        hintLp.topMargin = dp(10);
+        side.addView(hint, hintLp);
+        head.addView(side, new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP | Gravity.END));
         column.addView(head, new LinearLayout.LayoutParams(MATCH, WRAP));
         // Home position › Bottom: the page fills the screen (setFillViewport), and this stretch
         // takes what the banner and the rows leave of it, so they sit on the bottom edge. When
@@ -1136,6 +1186,10 @@ public final class Home extends Activity {
         this.column = column;
 
         apps = new Row(Catalog.APPS, getString(R.string.row_apps), column);
+        groupBox = new LinearLayout(this);
+        groupBox.setOrientation(LinearLayout.VERTICAL);
+        groupBox.setClipChildren(false);
+        column.addView(groupBox, new LinearLayout.LayoutParams(MATCH, WRAP));
         allApps = new Row(Catalog.ALL_APPS, getString(R.string.row_all_apps), column);
         allApps.setVisible(false);
         inputs = new Row(Catalog.INPUTS, getString(R.string.row_inputs), column);
@@ -1242,7 +1296,8 @@ public final class Home extends Activity {
 
     /** The large clock needs the room above the docks at the bottom. */
     private boolean largeClock() {
-        return atBottom() && "rows".equals(cfg.get(Config.LAYOUT)) && !"on".equals(cfg.get(Config.ALL_APPS));
+        return atBottom() && "rows".equals(cfg.get(Config.LAYOUT)) && !"on".equals(cfg.get(Config.ALL_APPS))
+                && groupRows.isEmpty();
     }
 
     /** Where the large clock stands ({@link Config#PLACE}); the small one has no choice. */
@@ -1299,13 +1354,14 @@ public final class Home extends Activity {
         boolean greeting = "on".equals(cfg.get(Config.GREETING));
         lp.topMargin = centred && !greeting ? dp(24) : 0;
         when.setLayoutParams(lp);
-        // The watch's hint: under the chips while the clock sits small on the left; next to the
-        // chips on the left while the big clock fills the middle, so it never covers the time.
-        FrameLayout.LayoutParams hintLp = (FrameLayout.LayoutParams) hint.getLayoutParams();
-        hintLp.gravity = Gravity.TOP | (centred ? Gravity.START : Gravity.END);
-        hintLp.topMargin = dp(centred ? 20 : 66);
+        // What plays and the watch's hint: under the chips while the clock sits on the left; next
+        // to the chips on the left while the big clock fills the middle, so they never cover the time.
+        FrameLayout.LayoutParams sideLp = (FrameLayout.LayoutParams) side.getLayoutParams();
+        sideLp.gravity = Gravity.TOP | (centred ? Gravity.START : Gravity.END);
+        sideLp.topMargin = dp(centred ? 10 : 58);
+        side.setGravity(centred ? Gravity.START : Gravity.END);
         hintText.setMaxWidth(dp(centred ? 240 : 420));
-        hint.setLayoutParams(hintLp);
+        side.setLayoutParams(sideLp);
         // Equal sides, or the centred clock would not be.
         head.setPadding(dp(large ? 40 : 56), 0, dp(40), dp(low ? 0 : 12));
         // Low: the head takes the stretch down to the docks itself, instead of the spacer.
@@ -1335,8 +1391,10 @@ public final class Home extends Activity {
 
     private void apply() {
         applied = cfg.version();
+        syncGroups();
         int accent = cfg.accent();
         appliedAccent = accent;
+        playing.style(accent, glassy());
         boolean icons = iconChips();
         for (TextView c : chips) {
             c.setTextColor(Ui.focused(Ui.ink(accent), Ui.TEXT));
@@ -1362,6 +1420,8 @@ public final class Home extends Activity {
         hero.setAccent(accent);
         boolean named = "on".equals(cfg.get(Config.ALL_APPS)) || "grid".equals(cfg.get(Config.LAYOUT));
         apps.look(named, getString("on".equals(cfg.get(Config.ALL_APPS)) ? R.string.row_pinned_apps : R.string.row_apps));
+        for (Row row : groupRows) row.look(true, Catalog.groupName(cfg, row.kind));
+        if (folder != null) folder.look(true, Catalog.groupName(cfg, folder.kind));
         allApps.look(named, null);
         inputs.look(named, null);
         String state = artState();
@@ -1369,12 +1429,31 @@ public final class Home extends Activity {
             artState = state;
             for (Item it : apps.all) resetItemArt(it);
         }
-        render(apps);
-        render(allApps);
-        dropHiddenArt();
+        renderApps();
         render(inputs);
         background();
         tick();
+    }
+
+    /** Every row of apps, and an open folder. */
+    private void renderApps() {
+        render(apps);
+        for (Row row : groupRows) render(row);
+        render(allApps);
+        if (folder != null) render(folder);
+        dropHiddenArt();
+    }
+
+    /** One row for each folder, when folders are shown as rows; rebuilt only when they change. */
+    private void syncGroups() {
+        List<String> want = "row".equals(cfg.get(Config.FOLDERS)) ? Catalog.groups(cfg) : new ArrayList<>();
+        List<String> have = new ArrayList<>();
+        for (Row row : groupRows) have.add(row.kind);
+        if (want.equals(have)) return;
+        if (moving != null) stopMoving();
+        groupRows.clear();
+        groupBox.removeAllViews();
+        for (String g : want) groupRows.add(new Row(g, "", groupBox));
     }
 
     private static void resetItemArt(Item it) {
@@ -1409,9 +1488,7 @@ public final class Home extends Activity {
                         }
                     }
                     apps.all = list;
-                    render(apps);
-                    render(allApps);
-                    dropHiddenArt();
+                    renderApps();
                 });
             });
         } catch (RejectedExecutionException ignored) {
@@ -1422,7 +1499,10 @@ public final class Home extends Activity {
     /** Releases drawables of apps no longer shown in either apps section (#246). */
     private void dropHiddenArt() {
         java.util.Set<String> keep = new java.util.HashSet<>();
-        for (Tile t : appTiles()) keep.add(t.item.id);
+        for (Tile t : appTiles()) {
+            keep.add(t.item.id);
+            if (t.item.members != null) for (Item it : t.item.members) keep.add(it.id);
+        }
         for (Item it : apps.all) {
             if (!keep.contains(it.id)) {
                 it.banner = null;
@@ -1476,9 +1556,15 @@ public final class Home extends Activity {
                 if (isDestroyed() || recentFor(Catalog.APPS) == null) return;
                 List<Item> before = Catalog.visible(cfg, Catalog.APPS, apps.all, recent);
                 recent = times;
-                if (!before.equals(Catalog.visible(cfg, Catalog.APPS, apps.all, recent))) render(apps);
+                if (!ids(before).equals(ids(Catalog.visible(cfg, Catalog.APPS, apps.all, recent)))) render(apps);
             });
         });
+    }
+
+    private static List<String> ids(List<Item> items) {
+        List<String> out = new ArrayList<>();
+        for (Item it : items) out.add(it.id);
+        return out;
     }
 
     private void render(Row row) {
@@ -1493,7 +1579,7 @@ public final class Home extends Activity {
 
         boolean enabled = !Catalog.INPUTS.equals(row.kind) || "on".equals(cfg.get(Config.INPUTS));
         List<Item> shown = enabled ? Catalog.visible(cfg, row.kind,
-                row == allApps ? apps.all : row.all, recentFor(row.kind))
+                Catalog.isApp(row.kind) ? apps.all : row.all, recentFor(row.kind))
                 : new ArrayList<>();
         int[] size = cardSize();
         int w = size[0], h = Catalog.isApp(row.kind) ? size[1] : dp(44);
@@ -1524,7 +1610,13 @@ public final class Home extends Activity {
             }
             if (it.id.equals(keep)) restore = index;
             index++;
-            if (Catalog.isApp(row.kind) && !it.artRequested) loadArt(it);
+            if (Catalog.isApp(row.kind)) {
+                for (Item p : pictured(it)) if (!p.artRequested) loadArt(p);
+            }
+        }
+        if (row == folder && shown.isEmpty()) {
+            closeLayer();
+            return;
         }
         row.setVisible(!shown.isEmpty());
         adjustAppRowPosition();
@@ -1580,7 +1672,7 @@ public final class Home extends Activity {
         // position › Bottom the spacer already puts the apps on the bottom edge: the shift is
         // measured from the display, not the page, and could push them below it.
         int targetMargin = (!atBottom() && !"grid".equals(cfg.get(Config.LAYOUT)) && isInputsHidden()
-                && !heroShown() && allApps.title.getVisibility() != View.VISIBLE) ? appRowShift() : 0;
+                && !heroShown() && groupRows.isEmpty() && allApps.title.getVisibility() != View.VISIBLE) ? appRowShift() : 0;
         if (lp.topMargin != targetMargin) {
             lp.topMargin = targetMargin;
             apps.title.setLayoutParams(lp);
@@ -1600,14 +1692,20 @@ public final class Home extends Activity {
     /** An app's art is there: draws its tiles again, and the background if it follows the focus. */
     private void artReady(Item it) {
         if (isDestroyed()) return;
-        for (Tile t : appTiles()) if (t.item == it) t.invalidate();
+        for (Tile t : appTiles()) {
+            if (t.item == it || t.item.members != null && t.item.members.contains(it)) t.invalidate();
+        }
         if (focusedItem() == it) focusBackground(it);
     }
 
-    /** The tiles of both apps sections. */
+    /** The tiles of every row of apps. */
     private List<Tile> appTiles() {
         List<Tile> out = new ArrayList<>();
-        for (Row row : new Row[] {apps, allApps}) {
+        List<Row> all = new ArrayList<>(groupRows);
+        all.add(apps);
+        all.add(allApps);
+        if (folder != null) all.add(folder);
+        for (Row row : all) {
             ViewGroup tiles = row.tiles();
             for (int i = 0; i < tiles.getChildCount(); i++) out.add((Tile) tiles.getChildAt(i));
         }
@@ -1732,10 +1830,15 @@ public final class Home extends Activity {
     }
 
     private Row[] rows() {
-        return new Row[] {apps, allApps, inputs};
+        List<Row> all = new ArrayList<>(groupRows);
+        all.add(0, apps);
+        all.add(allApps);
+        all.add(inputs);
+        return all.toArray(new Row[0]);
     }
 
     private Row row(String kind) {
+        if (folder != null && folder.kind.equals(kind)) return folder;
         for (Row row : rows()) if (row.kind.equals(kind)) return row;
         return null;
     }
@@ -1764,6 +1867,7 @@ public final class Home extends Activity {
     }
 
     private void focusFirst() {
+        closeLayer();
         View first = null;
         for (Row row : rows()) {
             row.scroll.scrollTo(0, 0);
@@ -1866,7 +1970,7 @@ public final class Home extends Activity {
     private void fadeIn() {
         if (!fadePending) return;
         fadePending = false;
-        if (Ui.still(this)) return;
+        if (Ui.still(this) || layer != null) return;
         scrollView.animate().cancel();
         scrollView.setAlpha(0f);
         scrollView.animate().alpha(1f).setDuration(300).withLayer()
@@ -2111,6 +2215,107 @@ public final class Home extends Activity {
     }
 
     /**
+     * Lays {@code content} over the page. The page stays as it is, unseen ({@code left} of it still
+     * shows) and out of the remote's reach, until {@link #closeLayer}.
+     */
+    private void openLayer(View content, FrameLayout.LayoutParams lp, float left) {
+        layer = new FrameLayout(this);
+        layer.setClipChildren(false); // the glass casts its shadow past its own box
+        layer.addView(content, lp);
+        root.addView(layer, root.indexOfChild(scrollView) + 1, new FrameLayout.LayoutParams(MATCH, MATCH));
+        ViewGroup page = (ViewGroup) scrollView;
+        pageFocus = page.getDescendantFocusability();
+        page.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        scrollView.animate().cancel();
+        if (Ui.still(this)) {
+            scrollView.setAlpha(left);
+            return;
+        }
+        scrollView.animate().alpha(left).setDuration(160).withLayer().start();
+        layer.setAlpha(0f);
+        layer.animate().alpha(1f).setDuration(200).withLayer().start();
+    }
+
+    /** Back to the page, on the tile or chip that opened the layer. */
+    private void closeLayer() {
+        if (layer == null) return;
+        if (moving != null) stopMoving();
+        FrameLayout gone = layer;
+        Row was = folder;
+        layer = null;
+        folder = null;
+        if (quick != null) quick.stop();
+        quick = null;
+        ((ViewGroup) scrollView).setDescendantFocusability(pageFocus);
+        if (was != null) render(apps); // the folder's own tile shows its first apps
+        View back = was == null ? gear : findTile(Catalog.APPS, was.kind);
+        if (back == null || !back.requestFocus()) focusFirst();
+        root.removeView(gone);
+        scrollView.animate().cancel();
+        if (resumed && !Ui.still(this)) scrollView.animate().alpha(1f).setDuration(200).withLayer().start();
+        else scrollView.setAlpha(1f);
+    }
+
+    private void openFolder(String group) {
+        closeLayer();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setClipChildren(false);
+        folder = new Row(group, "", box);
+        folder.look(true, Catalog.groupName(cfg, group));
+        openLayer(box, new FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER), 0f);
+        render(folder);
+        if (folder != null) folder.tiles().getChildAt(0).requestFocus();
+    }
+
+    /** The gear: network, Bluetooth, volume and the like; holding it opens the TV's own settings. */
+    private void openQuick() {
+        closeLayer();
+        quick = new Quick(this, new Quick.Host() {
+            @Override
+            public void leave(Intent settings) {
+                launch(settings, null);
+            }
+
+            @Override
+            public void allSettings() {
+                openSettings();
+            }
+
+            @Override
+            public void saverNow() {
+                startSaver();
+            }
+
+            @Override
+            public void evening(boolean on) {
+                cfg.set(Config.EVENING.key, on ? "on" : "off");
+                applied = cfg.version();
+                Home.this.evening(new Date());
+            }
+        });
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(430), WRAP, Gravity.TOP | Gravity.END);
+        lp.setMargins(0, dp(30), dp(36), dp(30));
+        openLayer(quick.view, lp, glassy() ? 0.3f : 0f);
+        quick.start();
+    }
+
+    /** OK on the Now playing card: the app as its tile opens it, or the screen it names itself. */
+    private void openPlaying(String pkg, android.app.PendingIntent own) {
+        for (Item it : apps.all) {
+            if (it.id.equals(pkg)) {
+                launch(appIntent(it), pkg);
+                return;
+            }
+        }
+        try {
+            if (own != null) own.send();
+        } catch (android.app.PendingIntent.CanceledException e) {
+            Toast.makeText(this, R.string.could_not_open, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /**
      * Fire OS answers the generic settings action with a stub that reopens Amazon's home, which
      * Guard then replaces with ours. The TV settings entry point opens the real settings screen.
      */
@@ -2137,7 +2342,12 @@ public final class Home extends Activity {
     }
 
     private void open(Tile t) {
+        if (t.item.members != null) {
+            openFolder(t.item.id);
+            return;
+        }
         if (Catalog.isApp(t.kind)) {
+            if (Catalog.isGroup(t.kind)) Recent.opened(this, t.kind);
             launch(appIntent(t.item), t.item.id);
             return;
         }
@@ -2167,6 +2377,10 @@ public final class Home extends Activity {
 
     private void menu(Tile t) {
         if (locked()) return;
+        if (t.item.members != null) {
+            folderMenu(t.item.id, t);
+            return;
+        }
         if (Catalog.ALL_APPS.equals(t.kind)) {
             boolean pinned = Catalog.shown(cfg, Catalog.APPS, t.item);
             new Sheet(this, Catalog.label(cfg, t.item), null)
@@ -2174,10 +2388,9 @@ public final class Home extends Activity {
                             getString(R.string.tile_rename), getString(R.string.tile_app_info)}, which -> {
                         if (which == 0) {
                             Catalog.setShown(cfg, Catalog.APPS, t.item, !pinned);
-                            render(apps);
-                            render(allApps);
+                            renderApps();
                         } else if (which == 1) {
-                            rename(t);
+                            rename(t.item);
                         } else {
                             appInfo(t);
                         }
@@ -2185,7 +2398,7 @@ public final class Home extends Activity {
                     .show();
             return;
         }
-        boolean app = Catalog.APPS.equals(t.kind);
+        boolean app = Catalog.isApp(t.kind), grouped = Catalog.isGroup(t.kind);
         boolean pinning = app && "on".equals(cfg.get(Config.ALL_APPS));
         // Icon picks from the chosen pack, so it is only offered while that pack is installed.
         boolean icon = app && iconPacks.containsKey(cfg.get(IconPack.KEY, IconPack.OFF));
@@ -2193,6 +2406,8 @@ public final class Home extends Activity {
         menu.add(R.string.tile_move);
         menu.add(R.string.tile_rename);
         if (icon) menu.add(R.string.tile_icon);
+        if (app) menu.add(grouped ? R.string.folder_out : R.string.folder_add);
+        if (grouped && folder == null) menu.add(R.string.folder_edit);
         menu.add(pinning ? R.string.tile_unpin : R.string.tile_hide);
         if (app) menu.add(R.string.tile_app_info);
         String[] actions = new String[menu.size()];
@@ -2201,16 +2416,20 @@ public final class Home extends Activity {
                 .addAll(actions, which -> {
                     switch (menu.get(which)) {
                         case R.string.tile_move:
-                            if (t.getParent() == null) break;
-                            if (app && recentFor(t.kind) != null) {
-                                Toast.makeText(this, R.string.move_needs_order, Toast.LENGTH_LONG).show();
-                                break;
-                            }
-                            moving = t;
-                            t.setMoving(true);
+                            startMoving(t);
                             break;
                         case R.string.tile_rename:
-                            rename(t);
+                            rename(t.item);
+                            break;
+                        case R.string.folder_add:
+                            addToFolder(t.item);
+                            break;
+                        case R.string.folder_out:
+                            Catalog.setGroup(cfg, t.item, null);
+                            apply();
+                            break;
+                        case R.string.folder_edit:
+                            folderMenu(t.kind, null);
                             break;
                         case R.string.tile_icon:
                             startActivity(new Intent(this, IconPicker.class)
@@ -2219,8 +2438,9 @@ public final class Home extends Activity {
                             break;
                         case R.string.tile_hide:
                         case R.string.tile_unpin:
-                            Catalog.setShown(cfg, t.kind, t.item, false);
-                            render(app ? apps : inputs);
+                            Catalog.setShown(cfg, app ? Catalog.APPS : t.kind, t.item, false);
+                            if (app) renderApps();
+                            else render(inputs);
                             Toast.makeText(this, pinning ? R.string.unpinned_toast : R.string.hidden_toast,
                                     Toast.LENGTH_SHORT).show();
                             break;
@@ -2236,14 +2456,117 @@ public final class Home extends Activity {
                 Uri.fromParts("package", t.item.id, null)), null);
     }
 
-    /** A sheet of glass with the name to edit, then Save, Original name and Cancel. */
-    private void rename(Tile t) {
-        String key = "name." + t.item.id;
-        Sheet sheet = new Sheet(this, getString(R.string.rename_title), null).wide(420);
-        EditText field = sheet.field(Catalog.label(cfg, t.item));
+    private void startMoving(Tile t) {
+        if (t.getParent() == null) return;
+        if (recentFor(t.kind) != null) {
+            Toast.makeText(this, R.string.move_needs_order, Toast.LENGTH_LONG).show();
+            return;
+        }
+        moving = t;
+        t.setMoving(true);
+    }
+
+    /** Move (only from its tile), pick the apps, rename, dissolve. */
+    private void folderMenu(String group, Tile tile) {
+        Sheet sheet = new Sheet(this, Catalog.groupName(cfg, group), null);
+        if (tile != null) sheet.add(getString(R.string.tile_move), () -> startMoving(tile));
+        sheet.add(getString(R.string.folder_apps), () -> pickApps(group))
+                .add(getString(R.string.tile_rename), () -> renameFolder(group))
+                .add(getString(R.string.folder_dissolve), () -> {
+                    Catalog.removeGroup(cfg, group);
+                    apply();
+                })
+                .show();
+    }
+
+    private void pickApps(String group) {
+        List<Item> items = new ArrayList<>();
+        for (Item it : apps.all) if (Catalog.shown(cfg, Catalog.APPS, it)) items.add(it);
+        List<String> in = cfg.list(group + ".order");
+        CharSequence[] names = new CharSequence[items.size()];
+        boolean[] on = new boolean[names.length];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = Catalog.label(cfg, items.get(i));
+            on[i] = in.contains(items.get(i).id);
+        }
+        // Saved at the end: a folder emptied on the way would be gone before the next tick.
+        Runnable save = () -> {
+            for (int pass = 0; pass < 2; pass++) {
+                for (int i = 0; i < on.length; i++) {
+                    Item it = items.get(i);
+                    if (on[i] == in.contains(it.id) || on[i] != (pass == 0)) continue;
+                    Catalog.setGroup(cfg, it, on[i] ? group : null);
+                }
+            }
+            apply();
+        };
+        new Sheet(this, Catalog.groupName(cfg, group), null)
+                .addChecks(names, on, i -> { })
+                .add(getString(R.string.done), save)
+                .onCancel(save)
+                .show();
+    }
+
+    private void addToFolder(Item it) {
+        List<String> groups = Catalog.groups(cfg);
+        if (groups.isEmpty()) {
+            newFolder(it);
+            return;
+        }
+        Sheet sheet = new Sheet(this, getString(R.string.folder_add), null);
+        for (String g : groups) {
+            sheet.add(Catalog.groupName(cfg, g), () -> {
+                Catalog.setGroup(cfg, it, g);
+                folderChanged(g, it);
+            });
+        }
+        sheet.add(getString(R.string.folder_new), () -> newFolder(it)).show();
+    }
+
+    /** Asks for a name; the folder takes the app's place in the row. */
+    private void newFolder(Item it) {
+        Sheet sheet = new Sheet(this, getString(R.string.folder_new), null).wide(420);
+        EditText field = sheet.field(getString(R.string.folder));
         sheet.add(getString(R.string.save), () -> {
             String name = field.getText().toString().trim();
-            cfg.set(key, name.isEmpty() || name.equals(t.item.label.toString()) ? null : name);
+            List<String> order = ids(Catalog.visible(cfg, Catalog.APPS, apps.all, null));
+            String group = Catalog.addGroup(cfg, name.isEmpty() ? getString(R.string.folder) : name);
+            int at = order.indexOf(it.id);
+            if (at >= 0) {
+                order.add(at, group); // the app keeps its place, for when the folder goes
+                Catalog.saveOrder(cfg, Catalog.APPS, order);
+            }
+            Catalog.setGroup(cfg, it, group);
+            folderChanged(group, it);
+        }).add(getString(R.string.cancel), null).show();
+    }
+
+    /** Shows the folder with its new app, and goes there. */
+    private void folderChanged(String group, Item it) {
+        apply();
+        View to = findTile(Catalog.APPS, group);
+        if (to == null) to = findTile(group, it.id);
+        if (to != null) to.requestFocus();
+    }
+
+    private void renameFolder(String group) {
+        Sheet sheet = new Sheet(this, getString(R.string.rename_title), null).wide(420);
+        EditText field = sheet.field(Catalog.groupName(cfg, group));
+        sheet.add(getString(R.string.save), () -> {
+            String name = field.getText().toString().trim();
+            if (!name.isEmpty()) cfg.set("name." + group, name);
+            apply();
+        }).add(getString(R.string.cancel), null).show();
+    }
+
+    /** A sheet of glass with the name to edit, then Save, Original name and Cancel. */
+    private void rename(Item it) {
+        String key = "name." + it.id;
+        Sheet sheet = new Sheet(this, getString(R.string.rename_title), null).wide(420);
+        EditText field = sheet.field(Catalog.label(cfg, it));
+        sheet.add(getString(R.string.save), () -> {
+            String name = field.getText().toString().trim();
+            cfg.set(key, name.isEmpty() || name.equals(it.label.toString()) ? null : name);
             apply();
         }).add(getString(R.string.original), () -> {
             cfg.set(key, null);

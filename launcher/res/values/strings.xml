@@ -269,4 +269,37 @@
     <string name="hint_back_one">Amazon switched an app back on: %1$s</string>
     <string name="hint_filter">The DNS filter is not running</string>
     <string name="hint_adb">ADB is off</string>
+
+    <!-- Folders, Now playing, quick settings -->
+    <string name="folder">Folder</string>
+    <string name="folder_new">New folder</string>
+    <string name="folder_add">Add to folder</string>
+    <string name="folder_out">Take out of folder</string>
+    <string name="folder_edit">Edit folder</string>
+    <string name="folder_apps">Choose apps</string>
+    <string name="folder_dissolve">Dissolve folder</string>
+    <string name="choice_folders">Show folders as</string>
+    <string name="choice_folders_tile">Tile</string>
+    <string name="choice_folders_row">Own row</string>
+    <string name="choice_now_playing">Now playing card</string>
+    <string name="choice_now_playing_on">Shown</string>
+    <string name="choice_now_playing_off">Hidden</string>
+    <string name="now_playing_access">Android has to allow this once: run launcher/install.sh --now-playing on a computer.</string>
+    <string name="quick_wifi">Wi-Fi</string>
+    <string name="quick_cable">Ethernet</string>
+    <string name="quick_bluetooth">Bluetooth</string>
+    <string name="quick_volume">Volume</string>
+    <string name="quick_percent">%1$d%%</string>
+    <string name="quick_connected">Connected</string>
+    <string name="quick_not_connected">Not connected</string>
+    <string name="quick_strong">Strong signal</string>
+    <string name="quick_good">Good signal</string>
+    <string name="quick_weak">Weak signal</string>
+    <string name="quick_no_device">No device connected</string>
+    <string name="quick_devices">%1$d devices</string>
+    <string name="quick_saver">Screensaver</string>
+    <string name="quick_saver_now">Start now</string>
+    <string name="quick_display">Picture, sound</string>
+    <string name="quick_device">This TV</string>
+    <string name="quick_all">All settings</string>
 </resources>

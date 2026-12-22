@@ -4,6 +4,7 @@
 #   ./launcher/install.sh --build    build it first (glass-tools/build-apk.sh, Linux or WSL)
 #   ./launcher/install.sh --apk F   install this APK file instead
 #   ./launcher/install.sh --undo     hand HOME back to the TV's own launcher
+#   ./launcher/install.sh --now-playing [off]   allow the Now playing card (or take it back)
 # Pick the device with ADB_SERIAL when more than one is connected.
 set -euo pipefail
 ORIG_PWD=$PWD
@@ -11,6 +12,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 
 PKG=tv.cleartv.home
 GUARD=$PKG/$PKG.Guard
+MEDIA=$PKG/$PKG.MediaAccess
 OLD_GUARD=com.spocky.projengmenu/com.spocky.projengmenu.services.ProjectivyAccessibilityService
 ADB=${ADB:-adb}
 
@@ -33,7 +35,14 @@ case ${1:-} in
       *) APK="$ORIG_PWD/$APK" ;;
     esac ;;
   --undo) mode=undo ;;
-  *) echo "usage: $0 [--build | --apk FILE | --undo]" >&2; exit 2 ;;
+  --now-playing)
+    mode=media
+    case ${2:-on} in
+      on) media=allow_listener ;;
+      off) media=disallow_listener ;;
+      *) echo "usage: $0 --now-playing [off]" >&2; exit 2 ;;
+    esac ;;
+  *) echo "usage: $0 [--build | --apk FILE | --undo | --now-playing [off]]" >&2; exit 2 ;;
 esac
 
 command -v "$ADB" >/dev/null || { echo "error: adb not found — install Android platform-tools" >&2; exit 1; }
@@ -83,7 +92,27 @@ set_guard() {
   trap - EXIT INT TERM
 }
 
+# Android names the apps that play something only to an app with notification access. clearTV
+# home reads no notification (MediaAccess.java), but the access is broad, so it is asked for here
+# and never granted by a plain install.
+if [[ $mode == media ]]; then
+  installed $PKG || { echo "error: clearTV home is not installed on this TV" >&2; exit 1; }
+  sh_ cmd notification $media $MEDIA
+  has=$(sh_ settings get secure enabled_notification_listeners | tr -d '\r')
+  if [[ $media == allow_listener && $has != *"$PKG/"* ]]; then
+    echo "error: this TV did not grant notification access" >&2
+    exit 1
+  fi
+  if [[ $media == allow_listener ]]; then
+    echo "Now playing card allowed. Press HOME once; it shows while an app plays in the background."
+  else
+    echo "Now playing card: access taken back"
+  fi
+  exit 0
+fi
+
 if [[ $mode == undo ]]; then
+  sh_ cmd notification disallow_listener $MEDIA >/dev/null 2>&1 || true
   sh_ am force-stop $PKG >/dev/null 2>&1 || true
   sh_ appops set $PKG AUTO_START default >/dev/null 2>&1 || true
   set_futurity off

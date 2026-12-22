@@ -52,6 +52,8 @@ final class Tile extends View implements GlassPanel.Target {
     private final AfterglowTile afterglow;
     /** App logos › Accent colour: the logo's mask in {@link #monoPaint} on a card of glass. */
     private final boolean themed;
+    /** How many of a folder's apps its tile shows. */
+    static final int MINIS = 4;
     private final Paint monoCard = new Paint(), monoFocus = new Paint();
     private final Paint monoPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF monoBox = new RectF();
@@ -70,10 +72,10 @@ final class Tile extends View implements GlassPanel.Target {
         this.title = title;
         this.accent = accent;
         app = Catalog.isApp(kind);
-        afterglow = app && "afterglow".equals(Config.get(c).get(Config.TILE_STYLE))
+        afterglow = app && item.members == null && "afterglow".equals(Config.get(c).get(Config.TILE_STYLE))
                 ? new AfterglowTile(c, item.id, title, accent) : null;
         themed = app && afterglow == null && "accent".equals(Config.get(c).get(Config.LOGOS));
-        if (themed) {
+        if (themed || item.members != null) {
             // A thin sheet of glass with a breath of the accent: the dock's bent picture shows through
             // it, and moves behind it while the row glides, at no cost.
             int tint = Pixels.mix(accent, 0xFFFFFFFF, 0.45f) & 0x00FFFFFF;
@@ -144,7 +146,7 @@ final class Tile extends View implements GlassPanel.Target {
     public float lensMix() {
         if (!app) return GlassPanel.SOLID;
         // Clear glass around a glass card; white needs less, or a white logo would not read on it.
-        return themed ? accent == 0xFFFFFFFF ? 0.20f : 0.34f : 0.68f;
+        return themed || item.members != null ? accent == 0xFFFFFFFF ? 0.20f : 0.34f : 0.68f;
     }
 
     @Override
@@ -221,22 +223,11 @@ final class Tile extends View implements GlassPanel.Target {
     }
 
     private void drawApp(Canvas canvas) {
-        Drawable banner = item.banner, icon = item.icon;
-        Bitmap mono = themed ? item.mono : null;
         canvas.save();
         canvas.clipPath(clip);
-        if (afterglow != null) {
-            afterglow.draw(canvas, icon, cardW, cardH);
-        } else if (mono != null) {
-            drawMono(canvas, mono);
-        } else if (banner != null) {
-            // Banners may have transparent corners or parts: they sit on a dark card.
-            canvas.drawColor(Ui.SURFACE);
-            banner.setBounds(0, 0, cardW, cardH);
-            banner.draw(canvas);
-        } else {
-            drawIconCard(canvas, icon);
-        }
+        if (afterglow != null) afterglow.draw(canvas, item.icon, cardW, cardH);
+        else if (item.members != null) drawFolder(canvas);
+        else drawArt(canvas, item);
         canvas.drawRect(0, 0, cardW, cardH * 0.5f, gloss);
         if (swept < 1) {
             matrix.setTranslate(-cardW * 0.6f + cardW * 1.9f * swept, 0);
@@ -253,12 +244,42 @@ final class Tile extends View implements GlassPanel.Target {
         }
     }
 
+    private void drawArt(Canvas canvas, Item item) {
+        Drawable banner = item.banner;
+        if (themed && item.mono != null) {
+            drawMono(canvas, item);
+        } else if (banner != null) {
+            // Banners may have transparent corners or parts: they sit on a dark card.
+            canvas.drawColor(Ui.SURFACE);
+            banner.setBounds(0, 0, cardW, cardH);
+            banner.draw(canvas);
+        } else {
+            drawIconCard(canvas, item);
+        }
+    }
+
+    /** A folder: a card of glass with its first apps on it, small, two by two. */
+    private void drawFolder(Canvas canvas) {
+        canvas.drawRect(card, isFocused() ? monoFocus : monoCard);
+        float gap = cardH * 0.07f, h = (cardH * 0.80f - gap) / 2, s = h / cardH, w = cardW * s;
+        float left = (cardW - 2 * w - gap) / 2, top = cardH * 0.10f;
+        for (int i = 0; i < Math.min(MINIS, item.members.size()); i++) {
+            canvas.save();
+            canvas.translate(left + (i % 2) * (w + gap), top + (i / 2) * (h + gap));
+            canvas.scale(s, s);
+            canvas.clipPath(clip);
+            drawArt(canvas, item.members.get(i));
+            canvas.restore();
+        }
+    }
+
     /**
      * An app without a TV banner: its icon on a card in the icon's own colour. An icon on a plain
      * square is drawn as a large rounded plate cut close to its logo (Logo.plate), so a small logo
      * on white does not sit lost in the middle of the card.
      */
-    private void drawIconCard(Canvas canvas, Drawable icon) {
+    private void drawIconCard(Canvas canvas, Item item) {
+        Drawable icon = item.icon;
         int color = item.backgroundColor == 0 || item.backgroundColor == FocusColor.FALLBACK
                 ? 0xFF3A3F4B : item.backgroundColor;
         if (filledWith != color) {
@@ -277,7 +298,7 @@ final class Tile extends View implements GlassPanel.Target {
     }
 
     /** App logos › Accent colour: a card of glass with the logo's mask on it in white. */
-    private void drawMono(Canvas canvas, Bitmap mono) {
+    private void drawMono(Canvas canvas, Item item) {
         boolean focused = isFocused();
         canvas.drawRect(card, focused ? monoFocus : monoCard);
         if (item.monoSquare) {
@@ -286,7 +307,7 @@ final class Tile extends View implements GlassPanel.Target {
         } else {
             monoBox.set(0, 0, cardW, cardH);
         }
-        canvas.drawBitmap(mono, null, monoBox, monoPaint);
+        canvas.drawBitmap(item.mono, null, monoBox, monoPaint);
     }
 
     private void drawInput(Canvas canvas) {

@@ -139,9 +139,8 @@ the filter stays off until something starts the app again. clearTV home sends an
 explicit broadcast to the filter's `BootUpReceiver` whenever the home screen
 opens, at boot, and from a 15-minute alarm that survives clearTV home being killed
 too. The receiver starts the VPN without showing the app, and does nothing while
-the filter runs. It only accepts senders that hold `RECEIVE_BOOT_COMPLETED` (one of the three
-permissions clearTV home declares, alongside `INTERNET` for weather and opt-in
-`WRITE_SECURE_SETTINGS` for keeping ADB on across reboots).
+the filter runs. It only accepts senders that hold `RECEIVE_BOOT_COMPLETED` (one of the
+permissions clearTV home declares; all are listed in [launcher/README.md](../launcher/README.md)).
 
 Holding HOME still opens Fire OS's quick menu, and the launcher's Options can open
 Amazon's home on purpose.

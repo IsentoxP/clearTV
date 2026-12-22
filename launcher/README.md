@@ -10,9 +10,12 @@ a large glass clock, and the weather — nothing else.
   (**Options › Weather location** or `./scripts/weather.sh <lat> <lon>`), rounded to ~1 km,
   and is fetched from Open-Meteo while the home screen is in the foreground.
   **Options › Check for updates** sends one request to the GitHub API per press.
-- **Three permissions:** `RECEIVE_BOOT_COMPLETED` (restarts personalDNSfilter if Android kills it),
-  `INTERNET` (weather, update check), and optional `WRITE_SECURE_SETTINGS` (granted manually via `adb` only,
-  re-enables ADB after reboot and rebinds the HOME guard after an update). Verify with `aapt2 dump permissions cleartv-home.apk`.
+- **Six permissions:** `RECEIVE_BOOT_COMPLETED` (restarts personalDNSfilter if Android kills it),
+  `INTERNET` (weather, update check), `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` and `BLUETOOTH` (quick settings show
+  the connection and the connected devices; clearTV switches neither off), and optional `WRITE_SECURE_SETTINGS` (granted
+  manually via `adb` only, re-enables ADB after reboot and rebinds the HOME guard after an update).
+  Verify with `aapt2 dump permissions cleartv-home.apk`.
+- **Notification access is optional** and only for the Now playing card. No notification is read.
 - **No ads, no recommendations, no accounts, no analytics, no automatic update checks.**
 - Supports Fire OS 7 and 8; built and tested on Fire OS 8 (Android 11). Other Android TVs
   (Android 9 and later) are experimental and untested.
@@ -30,20 +33,24 @@ configures battery whitelist and autostart (`WRITE_SECURE_SETTINGS` stays opt-in
 home back if it was in front. Where the TV leaves the guard off, `Rebind` reconnects it after about
 10 s with `WRITE_SECURE_SETTINGS` granted; without that, run `install.sh`.
 To return to the TV’s own home screen: `./launcher/install.sh --undo`.
+To allow the Now playing card: `./launcher/install.sh --now-playing` (`--now-playing off` takes it back).
 
 ## Controls
 
 | Remote | Action |
 |---|---|
 | OK | Launch app, switch input, or open the forecast (next hours, four days, sunrise and sunset) on the weather row |
-| Hold OK or ☰ Menu | Move, Rename, Icon (with an icon pack), Hide, App info |
+| Hold OK or ☰ Menu | Move, Rename, Add to folder, Icon (with an icon pack), Hide, App info; on a folder: Move, Choose apps, Rename, Dissolve |
+| OK on the Now playing card | Open the app that plays; hold OK to pause or play |
 | While moving | ◀ ▶ moves the tile, ▲ ▼ moves rows in Grid mode, any other key drops it |
 | Up | Weather row, then Options, Settings, and Protection status |
 | Back | Jump to the first tile |
 | With child lock on: hold ☰ Menu 3 s | Open Options |
 | Hold HOME | Amazon’s quick menu (unchanged) |
 
-The gear icon opens Fire TV Settings. The shield icon beside it stays green while the DNS filter
+The gear icon opens the quick settings: network, Bluetooth, volume (◀ ▶, OK mutes), evening mode, screensaver, and
+shortcuts to the TV's own pages. Hold OK on it for Fire TV Settings. Wi-Fi and Bluetooth cannot be switched off there on
+purpose: the remote is a Bluetooth device. The shield icon beside it stays green while the DNS filter
 is running. Once a day, `Watch` silently checks whether disabled packages are still off, whether
 the DNS filter is active, and whether ADB is enabled, surfacing a banner only if something needs
 attention. Once a week, the launcher exports `home-export.conf` as a local backup.
@@ -64,12 +71,14 @@ attention. Once a week, the launcher exports `home-export.conf` as a local backu
 | | Screensaver | **Off**, 3, 5, 10 min: large glass clock, date, and weather centered on screen |
 | | Screensaver background | **Home background**, Black (OLED) |
 | | Screensaver burn-in protection | **Off**, On: clock and text move a little every minute |
+| | Now playing card | **Shown**, Hidden; needs notification access once (see [Installing](#installing)) |
 | | Evening mode | **On**: subtle warm dim veil from 21:30 to 06:30 |
 | | Memory meter | **Hidden** |
 | Background | Background | **Built-in picture**, Black (OLED), Image file, Adaptive solid, Adaptive wallpaper tint, Video file |
 | | Picture | **Horizon**, Dawn, Waves, Paper, Fan, Ribbon, Prism, Capsules, Eclipse, Rings, Northern lights, Misty mountains, Dune, By time of day, A new one daily; **OK** opens a full-screen preview |
 | | Colors, Image dim, Wallpaper rotation | **Calm**/Vivid; dim control for image/scene/video modes; rotation and “Next wallpaper” for custom photos |
-| Apps | App order, All apps section, Icon pack, Library banner, Art mode | |
+| Apps | Show folders as | **Tile**, Own row (each folder is a dock of its own below the apps) |
+| | App order, All apps section, Icon pack, Library banner, Art mode | |
 | Inputs | Inputs row, Open inputs with, Show on startup, Switch to startup input after | |
 | More | Language (**System**/English/Deutsch), Child lock, Reset order/names/hidden tiles, Export settings for adb pull, Check for updates, Open Amazon’s (or the TV’s own) home screen | |
 
@@ -104,6 +113,11 @@ screensaver=5
 weather.lat=51.51          # set by scripts/weather.sh, never committed
 apps.order=com.google.android.youtube.tv,com.amazon.firebat
 apps.hide=org.videolan.vlc
+folders=row                # tile or row
+groups=group.1             # folders, each with its apps and its name
+group.1.order=com.netflix.ninja,com.amazon.firebat
+name.group.1=Streaming
+now_playing=off
 name.<input-id>=PS5
 icon.<package>=<icon-pack>/<icon>
 ```
@@ -155,6 +169,8 @@ Logs: `adb logcat -s cleartv`.
 | `Backdrop.java`, `FocusColor.java` | Video wallpaper, adaptive tint |
 | `Logo.java` | Logo plates and monochrome white masks for app logos on glass |
 | `Weather.java`, `WeatherView.java`, `Forecast.java`, `Hours.java` | Weather row, icons, forecast window with hourly curve |
+| `Quick.java` | Quick settings behind the gear |
+| `NowPlaying.java`, `MediaAccess.java` | Now playing card; the empty service that carries its notification access |
 | `Saver.java`, `Meter.java` | Built-in screensaver, memory meter |
 | `Input.java` | Built-in HDMI input viewer (`TvView`) |
 | `IconPack.java`, `IconPicker.java`, `IconMatch.java` | ADW/Nova icon pack loader and picker |

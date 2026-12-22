@@ -43,7 +43,56 @@ final class Catalog {
     private Catalog() {}
 
     static boolean isApp(String kind) {
-        return APPS.equals(kind) || ALL_APPS.equals(kind);
+        return APPS.equals(kind) || ALL_APPS.equals(kind) || isGroup(kind);
+    }
+
+    /** A folder is called "group.1" and so on: the kind of its row and the id of its tile. */
+    static boolean isGroup(String kind) {
+        return kind.startsWith("group.");
+    }
+
+    /** The folders, in the order they were made. */
+    static List<String> groups(Config cfg) {
+        List<String> out = new ArrayList<>();
+        for (String g : cfg.list("groups")) if (isGroup(g)) out.add(g);
+        return out;
+    }
+
+    static String groupName(Config cfg, String group) {
+        return cfg.get("name." + group, "Folder");
+    }
+
+    /** A new, empty folder. The caller puts an app in it. */
+    static String addGroup(Config cfg, String name) {
+        List<String> all = groups(cfg);
+        int n = 1;
+        while (all.contains("group." + n)) n++;
+        String group = "group." + n;
+        all.add(group);
+        cfg.setList("groups", all);
+        cfg.set("name." + group, name);
+        return group;
+    }
+
+    /** Moves an app into {@code group}, out of the one it was in; null: back among the apps. */
+    static void setGroup(Config cfg, Item it, String group) {
+        for (String g : groups(cfg)) {
+            List<String> in = cfg.list(g + ".order");
+            boolean had = in.remove(it.id);
+            if (g.equals(group)) in.add(it.id);
+            else if (!had) continue;
+            if (in.isEmpty()) removeGroup(cfg, g);
+            else cfg.setList(g + ".order", in);
+        }
+    }
+
+    /** The folder goes, its apps are back in the apps row. */
+    static void removeGroup(Config cfg, String group) {
+        List<String> all = groups(cfg);
+        all.remove(group);
+        cfg.setList("groups", all);
+        cfg.set(group + ".order", null);
+        cfg.set("name." + group, null);
     }
 
     /** Every launchable app, TV apps first; drawables are left for {@link #art}. */
@@ -411,8 +460,22 @@ final class Catalog {
         }
         List<String> order = cfg.list(kind + ".order");
         List<Item> out = new ArrayList<>();
-        for (Item it : all) {
-            if (shown(cfg, kind, it)) out.add(it);
+        if (isGroup(kind)) {
+            for (Item it : all) if (order.contains(it.id) && shown(cfg, APPS, it)) out.add(it);
+        } else {
+            List<String> groups = APPS.equals(kind) ? groups(cfg) : new ArrayList<String>();
+            List<String> grouped = new ArrayList<>();
+            for (String g : groups) grouped.addAll(cfg.list(g + ".order"));
+            for (Item it : all) if (shown(cfg, kind, it) && !grouped.contains(it.id)) out.add(it);
+            if ("tile".equals(cfg.get(Config.FOLDERS))) {
+                for (String g : groups) {
+                    List<Item> in = visible(cfg, g, all, null);
+                    if (in.isEmpty()) continue; // all of them hidden or uninstalled
+                    Item folder = new Item(g, "Folder", null);
+                    folder.members = in;
+                    out.add(folder);
+                }
+            }
         }
         Collections.sort(out, (a, b) -> Integer.compare(rank(order, a.id), rank(order, b.id)));
         // The sort is stable, so apps with no record keep the user's order after the rest.

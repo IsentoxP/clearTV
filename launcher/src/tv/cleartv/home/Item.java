@@ -24,6 +24,8 @@ final class Item {
     volatile boolean monoSquare;
     volatile int backgroundColor;
     volatile boolean colorRequested;
+    /** A folder (Options › Folders): the apps in it, in order; null for everything else. */
+    java.util.List<Item> members;
 
     Item(String id, CharSequence label, Intent intent) {
         this.id = id;

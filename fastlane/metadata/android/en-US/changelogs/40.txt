@@ -1,0 +1,4 @@
+* Folders: hold OK on an app > Add to folder. Options > Show folders as own rows, if you like
+* Now playing: a small glass card while music plays in the background (allow it once, see README)
+* Quick settings behind the gear: network, Bluetooth, volume, evening mode, screensaver. Hold OK for the TV's settings
+* New list of tested devices: tell us about yours
