@@ -124,7 +124,7 @@ final class Sheet {
         return f;
     }
 
-    /** Runs when the user cancels the sheet (e.g. BACK key). */
+    /** Runs when the user leaves the sheet with Back or HOME. */
     Sheet onCancel(Runnable run) {
         dialog.setOnCancelListener(d -> {
             if (run != null) run.run();
@@ -187,9 +187,9 @@ final class Sheet {
         return !OPEN.isEmpty();
     }
 
-    /** Closes every sheet that is open, as HOME should. */
+    /** Closes every sheet that is open, as HOME should; like Back, so {@link #onCancel} runs. */
     static void closeAll() {
-        for (Sheet s : new ArrayList<>(OPEN)) s.dismiss();
+        for (Sheet s : new ArrayList<>(OPEN)) s.close(true);
         OPEN.clear();
     }
 
@@ -201,9 +201,15 @@ final class Sheet {
     }
 
     void dismiss() {
+        close(false);
+    }
+
+    private void close(boolean cancel) {
         OPEN.remove(this);
         try {
-            if (dialog.isShowing()) dialog.dismiss();
+            if (!dialog.isShowing()) return;
+            if (cancel) dialog.cancel();
+            else dialog.dismiss();
         } catch (IllegalArgumentException ignored) {
             // window already detached by Android during Activity teardown
         }
@@ -211,7 +217,10 @@ final class Sheet {
 
     void show() {
         if (c instanceof Activity && (((Activity) c).isFinishing() || ((Activity) c).isDestroyed())) return;
-        dialog.setOnDismissListener(d -> OPEN.remove(this));
+        dialog.setOnDismissListener(d -> {
+            OPEN.remove(this);
+            Home.sheetClosed();
+        });
         try {
             dialog.show();
         } catch (WindowManager.BadTokenException ignored) {

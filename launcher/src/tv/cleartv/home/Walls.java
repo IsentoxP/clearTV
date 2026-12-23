@@ -6,7 +6,9 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
+import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.media.ExifInterface;
 import android.util.DisplayMetrics;
 
 import java.io.BufferedInputStream;
@@ -398,27 +400,63 @@ final class Walls {
 
     /**
      * A picture file at about {@code w}x{@code h}, and never more than {@code screens} times that
-     * many pixels ({@code minH}: the height counted at least). Null when it cannot be read.
+     * many pixels ({@code minH}: the height counted at least), upright as its EXIF orientation
+     * says. Null when it cannot be read.
      */
     static Bitmap decode(File f, int w, int h, int minH, long screens, Bitmap.Config config) {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(f.getPath(), o);
         if (o.outWidth <= 0 || o.outHeight <= 0) return null;
+        int turn = orientation(f);
+        boolean onSide = turn >= ExifInterface.ORIENTATION_TRANSPOSE;
+        int fullW = onSide ? o.outHeight : o.outWidth, fullH = onSide ? o.outWidth : o.outHeight;
         int maxDim = Math.max(4096, Math.max(w, h) * 2);
         long maxPixels = (long) Math.max(w, 1920) * Math.max(h, minH) * screens;
         o.inSampleSize = 1;
-        while ((o.outWidth / (o.inSampleSize * 2) >= w && o.outHeight / (o.inSampleSize * 2) >= h)
-                || o.outWidth / o.inSampleSize > maxDim || o.outHeight / o.inSampleSize > maxDim
-                || (long) (o.outWidth / o.inSampleSize) * (o.outHeight / o.inSampleSize) > maxPixels) {
+        while ((fullW / (o.inSampleSize * 2) >= w && fullH / (o.inSampleSize * 2) >= h)
+                || fullW / o.inSampleSize > maxDim || fullH / o.inSampleSize > maxDim
+                || (long) (fullW / o.inSampleSize) * (fullH / o.inSampleSize) > maxPixels) {
             o.inSampleSize *= 2;
         }
         o.inJustDecodeBounds = false;
         o.inPreferredConfig = config;
         try {
-            return BitmapFactory.decodeFile(f.getPath(), o);
+            return upright(BitmapFactory.decodeFile(f.getPath(), o), turn);
         } catch (OutOfMemoryError e) {
             return null;
+        }
+    }
+
+    /** How the camera was held: 1 (upright) to 8, from the photo's EXIF data. */
+    private static int orientation(File f) {
+        try {
+            int turn = new ExifInterface(f.getPath()).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+            return turn >= 1 && turn <= 8 ? turn : ExifInterface.ORIENTATION_NORMAL;
+        } catch (IOException | RuntimeException e) {
+            return ExifInterface.ORIENTATION_NORMAL; // no EXIF data, as in most PNG files
+        }
+    }
+
+    private static Bitmap upright(Bitmap b, int turn) {
+        if (b == null || turn == ExifInterface.ORIENTATION_NORMAL) return b;
+        Matrix m = new Matrix();
+        if (turn == ExifInterface.ORIENTATION_ROTATE_180) m.setRotate(180);
+        else if (turn == ExifInterface.ORIENTATION_FLIP_VERTICAL) m.setScale(1, -1);
+        else if (turn == ExifInterface.ORIENTATION_ROTATE_90
+                || turn == ExifInterface.ORIENTATION_TRANSPOSE) m.setRotate(90);
+        else if (turn == ExifInterface.ORIENTATION_ROTATE_270
+                || turn == ExifInterface.ORIENTATION_TRANSVERSE) m.setRotate(270);
+        if (turn == ExifInterface.ORIENTATION_FLIP_HORIZONTAL
+                || turn == ExifInterface.ORIENTATION_TRANSPOSE
+                || turn == ExifInterface.ORIENTATION_TRANSVERSE) m.postScale(-1, 1);
+        try {
+            Bitmap out = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, false);
+            if (out != b) b.recycle();
+            return out;
+        } catch (OutOfMemoryError e) {
+            return b; // on its side is better than not at all
         }
     }
 }

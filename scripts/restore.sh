@@ -15,6 +15,9 @@ restore_list() {
     pkgs_of alexa.txt
     pkgs_of user-apps.txt
     printf '%s\n' $REMOVE_EXTRA com.amazon.firetv.youtube
+    # Apps named in an earlier run that cleartv.conf no longer lists (debloat.sh).
+    [[ -f $REPORT/disabled-ever.txt ]] && cat "$REPORT/disabled-ever.txt"
+    [[ -f $REPORT/debloat.txt ]] && awk -F'\t' '$2 == "disabled" {print $1}' "$REPORT/debloat.txt"
   } | awk 'NF {print $1}' | awk '!seen[$0]++'
 }
 

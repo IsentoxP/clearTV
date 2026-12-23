@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Puts a backup from ./scripts/backup.sh back on the TV: wallpapers and home screen settings,
+# Puts a backup from ./scripts/backup.sh back on the TV: the home screen's settings and
+# pictures (wallpapers, art, library, video background),
 # the packages that were disabled (only ones on this TV, never one from a never-disable.txt),
 # the DNS filter's list in its media folder, and the WRITE_SECURE_SETTINGS grant of the ADB
 # watch. Never enables, uninstalls or deletes anything.
@@ -21,9 +22,17 @@ push() { if [[ $DRY_RUN == 1 ]]; then note "[dry-run] push $1 -> $2"; else "$ADB
 
 step "home screen"
 present "$PKG" || die "$PKG is not installed: install it first (launcher/install.sh)"
-acmd "mkdir -p $MEDIA/wallpapers" >/dev/null
-for f in "$FROM"/home/wallpapers/*; do
-  [[ -f $f ]] && push "$f" "$MEDIA/wallpapers/$(basename "$f")"
+for d in wallpapers art library; do
+  [[ $d == wallpapers || -d $FROM/home/$d ]] || continue
+  acmd "mkdir -p $MEDIA/$d" >/dev/null
+  n=0
+  for f in "$FROM/home/$d"/*; do
+    [[ -f $f ]] && push "$f" "$MEDIA/$d/$(basename "$f")" && n=$((n+1))
+  done
+  note "$d: $n"
+done
+for f in "$FROM"/home/background.mp4 "$FROM"/home/wallpaper.*; do
+  [[ -f $f ]] && push "$f" "$MEDIA/$(basename "$f")" && note "$(basename "$f")"
 done
 conf=$FROM/home/home-export.conf
 [[ -f $conf ]] || conf=$FROM/home/home.conf

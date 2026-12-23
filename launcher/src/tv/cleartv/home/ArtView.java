@@ -83,6 +83,11 @@ final class ArtView extends FrameLayout implements SurfaceHolder.Callback {
         ui.postDelayed(next, every);
     }
 
+    /** Whether there is a painting to show. */
+    boolean any() {
+        return !works.isEmpty();
+    }
+
     /** Keys that keep the paintings up and reach the system: music can play over Art mode. */
     static boolean passesThrough(int keyCode) {
         return keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN

@@ -447,6 +447,8 @@ public final class Home extends Activity {
                 ui.post(() -> {
                     if (isDestroyed() || !key.equals(wallKey)) return;
                     if (wallApplied.compareAndSet(false, true)) firstWall(wallBitmap);
+                    // As in background(): a new photo's colour may be known only now.
+                    if (applied != -1 && cfg.accent() != appliedAccent) ui.post(this::apply);
                 });
                 s = walls.glass(this, b);
                 walls.keepCover(this, b);
@@ -709,8 +711,14 @@ public final class Home extends Activity {
                 Weather.kind(w.code), w.day);
     }
 
+    /** A menu's keys go to its own window: the idle timers start over when it closes. */
+    static void sheetClosed() {
+        if (current != null && current.resumed) current.scheduleIdle();
+    }
+
     private void idleInput() {
-        if (resumed) openConfiguredInput("idle");
+        // An open menu counts as use; closing it starts the wait over (sheetClosed).
+        if (resumed && !Sheet.anyOpen()) openConfiguredInput("idle");
     }
 
     /** The input set as {@code wake_input}, or null for none. */
@@ -1908,6 +1916,7 @@ public final class Home extends Activity {
             if (first == null) first = row.tiles().getChildAt(0);
         }
         landed = apps.tiles().getChildCount() > 0 || allApps.tiles().getChildCount() > 0;
+        for (Row row : groupRows) landed |= row.tiles().getChildCount() > 0;
         if (first == null) first = firstChip();
         if (first != null) first.requestFocus();
     }
@@ -2002,8 +2011,11 @@ public final class Home extends Activity {
         long now = System.currentTimeMillis();
         String url = Weather.url(cfg);
         if (!"on".equals(cfg.get(Config.WEATHER)) || url == null) {
-            weatherUrl = url;
-            if (url == null) weatherNow = null;
+            // A new place or unit is noticed below, once the weather is shown again.
+            if (url == null) {
+                weatherUrl = null;
+                weatherNow = null;
+            }
             weather.show(null, now);
             return;
         }

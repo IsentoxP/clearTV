@@ -315,6 +315,7 @@ function Install-LauncherOnly {
     Write-Info "APK installed. Configuring HOME guard and battery whitelist..."
     Invoke-Dev "dumpsys deviceidle whitelist +$Pkg" | Out-Null
     Invoke-Dev "appops set $Pkg AUTO_START allow" | Out-Null
+    Invoke-Dev "appops set $Pkg GET_USAGE_STATS allow" | Out-Null
     Invoke-Dev "appops write-settings" | Out-Null
     Save-PreviousHome
     Invoke-Dev "cmd package set-home-activity $Pkg/.Home" | Out-Null
@@ -355,8 +356,10 @@ function Install-LauncherOnly {
 
 function Undo-LauncherOnly {
     Write-Title "Restoring the TV's own HOME button"
+    Invoke-Dev "cmd notification disallow_listener $Pkg/$Pkg.MediaAccess" | Out-Null
     Invoke-Dev "am force-stop $Pkg" | Out-Null
     Invoke-Dev "appops set $Pkg AUTO_START default" | Out-Null
+    Invoke-Dev "appops set $Pkg GET_USAGE_STATS default" | Out-Null
     Set-Futurity $false
     Set-Guard ""
     Invoke-Dev "dumpsys deviceidle whitelist -$Pkg" | Out-Null

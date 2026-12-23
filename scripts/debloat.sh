@@ -66,6 +66,10 @@ fi
 
 use_device_report
 log="$REPORT/debloat.txt"
+# Every package ever disabled on this TV, for restore.sh: the log starts over with each run,
+# and cleartv.conf forgets a name that a later configure.sh run leaves out.
+ever="$REPORT/disabled-ever.txt"
+[[ -f $log && ! -f $ever ]] && awk -F'\t' '$2 == "disabled" {print $1}' "$log" > "$ever"
 : > "$log"
 
 # Prints the outcome of `pm disable-user` for $1 and logs it.
@@ -74,7 +78,8 @@ disable_pkg() {
   out=$(acmd pm disable-user --user 0 "$p" | head -1 | tr -d '\r')
   case $out in
     *disabled-user*) printf '  %-46s disabled\n' "$p"; disabledn=$((disabledn+1))
-                     printf '%s\tdisabled\n' "$p" >> "$log" ;;
+                     printf '%s\tdisabled\n' "$p" >> "$log"
+                     grep -qxF -- "$p" "$ever" 2>/dev/null || printf '%s\n' "$p" >> "$ever" ;;
     *protected*)     printf '  %-46s PROTECTED\n' "$p"; protectedn=$((protectedn+1))
                      printf '%s\tprotected\n' "$p" >> "$log" ;;
     # Fire OS ships some packages disabled by the system (state 2, e.g. com.android.nfc
