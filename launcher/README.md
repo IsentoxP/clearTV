@@ -44,7 +44,8 @@ To allow the Now playing card: `./launcher/install.sh --now-playing` (`--now-pla
 |---|---|
 | OK | Launch app, switch input, or open the forecast (next hours, four days, sunrise and sunset) on the weather row |
 | Hold OK or ☰ Menu | Move, Rename, Add to folder, Icon (with an icon pack), Hide, App info; on a folder: Move, Choose apps, Rename, Dissolve |
-| OK on the Now playing card | Open the app that plays; hold OK to pause or play |
+| Now playing card | ⏮ ⏯ ⏭ control the music; OK on the title opens the app |
+| Screensaver with music | ◀ ▶ previous and next title, OK pause or play; the music and volume keys work too. Any other key ends it |
 | While moving | ◀ ▶ moves the tile, ▲ ▼ moves rows in Grid mode, any other key drops it |
 | Up | Weather row, then Options, Settings, and Protection status |
 | Back | Jump to the first tile |
@@ -71,7 +72,7 @@ attention. Once a week, the launcher exports `home-export.conf` as a local backu
 | | Chip style | Text, **Icons** |
 | | Clock, Greeting, Weather, Weather location, Temperature | **System**/24-hour/12-hour (all in frosted glass); Greeting and Weather **Shown**; on-TV city search via Open-Meteo; Temperature **System**/Celsius/Fahrenheit |
 | | Clock position | **Above the apps** (weather on the right), Top left, Center; with Home position Bottom and rows |
-| | Screensaver | **Off**, 3, 5, 10 min: large glass clock, date, and weather centered on screen |
+| | Screensaver | **Off**, 3, 5, 10 min: large glass clock, date, and weather centered on screen; while music plays, its cover with a turning record, title, and artist beside a smaller clock |
 | | Screensaver background | **Home background**, Black (OLED) |
 | | Screensaver burn-in protection | **Off**, On: clock and text move a little every minute |
 | | Now playing card | **Shown**, Hidden; needs notification access once (see [Installing](#installing)) |
@@ -174,7 +175,8 @@ Logs: `adb logcat -s cleartv`.
 | `Weather.java`, `WeatherView.java`, `Forecast.java`, `Hours.java` | Weather row, icons, forecast window with hourly curve |
 | `Quick.java` | Quick settings behind the gear |
 | `NowPlaying.java`, `MediaAccess.java` | Now playing card; the empty service that carries its notification access |
-| `Saver.java`, `Meter.java` | Built-in screensaver, memory meter |
+| `Saver.java`, `Turntable.java` | Built-in screensaver; the cover and turning record it shows while music plays |
+| `Meter.java` | Memory meter |
 | `Input.java` | Built-in HDMI input viewer (`TvView`) |
 | `PcRemote.java` | Passes the remote's keys to mpv on the PC behind the input |
 | `IconPack.java`, `IconPicker.java`, `IconMatch.java` | ADW/Nova icon pack loader and picker |

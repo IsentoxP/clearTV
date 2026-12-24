@@ -46,10 +46,10 @@ Dock, clock and focus lens bend the picture behind them, and the app tiles are c
 | **One look for all apps** | Optional white logos on tiles of clear glass, or the original artwork and icon packs |
 | **Clock where you like it** | Above the apps, top left or centered |
 | **Weather** | Hourly curve, four days, sunrise and sunset from [Open-Meteo](https://open-meteo.com), in °C or °F. Off until you choose a city |
-| **Screensaver** | Glass clock, date and weather; pure black and burn-in protection for OLED |
+| **Screensaver** | Glass clock, date and weather; cover and a turning record while music plays; pure black and burn-in protection for OLED |
 | **Evening mode** | A warm, dim veil from 21:30 |
 | **Folders** | Optional: group apps in a glass folder, or show each group as its own row |
-| **Now playing** | Optional: a small glass card while music or a video plays in the background |
+| **Now playing** | Optional: a small glass card with ⏮ ⏯ ⏭ while music or a video plays in the background |
 | **Quick settings** | Network, Bluetooth, volume, evening mode and screensaver behind the gear |
 | **Inputs** | HDMI and Live TV right on the home screen |
 | **Remote for your PC** | Optional: pause, seek and skip in mpv or mpv.net on a Windows PC behind HDMI with the TV remote. See [pc/README.md](pc/README.md) |
@@ -164,7 +164,7 @@ Open **Options** (top-right pill) with your remote: glass, accent color, picture
 | **OK** | Launch app, switch HDMI input, or open the forecast when on the weather row |
 | **Hold OK** / **☰ Menu** | Move, rename, put in a folder, pick icon, hide tile, or open Android App Info |
 | **OK on the gear** | Quick settings; hold OK for the TV's own settings |
-| **OK on the Now playing card** | Open the app; hold OK to pause or play |
+| **Now playing card** | Previous, pause or play, next; OK on the title opens the app |
 | **Up** | Jump to weather row, then Options, Settings, and Protection status |
 | **Back** | Jump straight back to the first tile |
 | **Hold HOME** | Amazon’s quick settings menu (stays untouched) |

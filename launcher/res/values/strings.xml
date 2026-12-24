@@ -288,6 +288,10 @@
     <string name="choice_now_playing_on">Shown</string>
     <string name="choice_now_playing_off">Hidden</string>
     <string name="now_playing_access">Android has to allow this once: run launcher/install.sh --now-playing on a computer.</string>
+    <string name="music_previous">Previous title</string>
+    <string name="music_play">Play</string>
+    <string name="music_pause">Pause</string>
+    <string name="music_next">Next title</string>
     <string name="quick_wifi">Wi-Fi</string>
     <string name="quick_cable">Ethernet</string>
     <string name="quick_bluetooth">Bluetooth</string>

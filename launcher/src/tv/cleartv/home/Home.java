@@ -89,6 +89,9 @@ public final class Home extends Activity {
     private boolean saverRests;
     private final Runnable saverRest = this::restBehindSaver;
     private View scrollView;
+    /** The picture the screensaver shows of the title that plays, as NowPlaying.picture names it. */
+    private String saverArt = "";
+    private final Runnable saverPaint = this::paintSong;
     /** The key that ended the screensaver: its repeats and its release do nothing. */
     private int saverKey = -1;
     private boolean resumed, landed, unlockOpened, leavingForApp;
@@ -673,6 +676,8 @@ public final class Home extends Activity {
     private void startSaver() {
         if (!resumed || saver.showing() || Sheet.anyOpen()) return;
         closeLayer();
+        playing.rest(true);
+        saverSong();
         saverText();
         boolean black = "black".equals(cfg.get(Config.SAVER_LOOK));
         saver.black(black);
@@ -688,6 +693,9 @@ public final class Home extends Activity {
     private void hideSaver() {
         if (!saver.showing()) return;
         saver.hide();
+        ui.removeCallbacks(saverPaint);
+        saverArt = "";
+        playing.rest(!resumed);
         scrollView.animate().cancel();
         scrollView.setAlpha(1f);
         ui.removeCallbacks(saverRest);
@@ -697,6 +705,45 @@ public final class Home extends Activity {
         if (resumed) {
             hero.start();
             if (rested) background();
+        }
+    }
+
+    /** What plays takes its place beside the clock; a title paused before that does not. */
+    private void saverSong() {
+        boolean music = playing.plays() || saver.music() && playing.showing();
+        saver.song(music ? playing.name() : null, playing.by(), playing.plays());
+        if (music) saver.keys(playing.can(NowPlaying.PREVIOUS), playing.plays(), playing.can(NowPlaying.NEXT));
+        String want = music ? playing.picture() : "";
+        if (want.equals(saverArt)) return;
+        boolean first = saverArt.isEmpty();
+        saverArt = want;
+        ui.removeCallbacks(saverPaint);
+        if (!music) return;
+        if (!first) saver.changing();
+        // Players name the next title first and bring its cover a moment later.
+        ui.postDelayed(saverPaint, first ? 0 : 700);
+    }
+
+    private void paintSong() {
+        String want = saverArt;
+        android.media.session.MediaController m = playing.session();
+        if (m == null) return;
+        try {
+            io.execute(() -> {
+                Turntable.Art art;
+                try {
+                    Bitmap b = NowPlaying.large(this, m);
+                    art = b == null ? null : Turntable.paint(this, b);
+                } catch (RuntimeException | OutOfMemoryError e) {
+                    art = null; // title and artist only
+                }
+                Turntable.Art done = art;
+                ui.post(() -> {
+                    if (done != null && saver.showing() && want.equals(saverArt)) saver.art(done);
+                });
+            });
+        } catch (RejectedExecutionException ignored) {
+            // the screen is closing
         }
     }
 
@@ -853,9 +900,52 @@ public final class Home extends Activity {
         else focusFirst();
     }
 
+    /** Left, OK and right as the screensaver's signs show them; -1 for every other key. */
+    private static int musicKey(int code) {
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+                return NowPlaying.PREVIOUS;
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+                return NowPlaying.TOGGLE;
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+                return NowPlaying.NEXT;
+            default:
+                return -1;
+        }
+    }
+
+    /** Play, pause, skip and volume act on the music and leave the screensaver on, also while the title is paused. */
+    private static boolean passesSaver(int code) {
+        switch (code) {
+            case KeyEvent.KEYCODE_MEDIA_PLAY:
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+            case KeyEvent.KEYCODE_MEDIA_STOP:
+            case KeyEvent.KEYCODE_MEDIA_NEXT:
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+            case KeyEvent.KEYCODE_MEDIA_REWIND:
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+                return true;
+            default:
+                return ArtView.passesThrough(code);
+        }
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         if (resumed) scheduleIdle();
+        if (saver.showing() && playing.showing() && passesSaver(e.getKeyCode())) {
+            return super.dispatchKeyEvent(e);
+        }
+        int press = saver.showing() && saver.music() ? musicKey(e.getKeyCode()) : -1;
+        if (press >= 0 && playing.can(press)) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                playing.press(press);
+                saver.pressed(press);
+            }
+            return true;
+        }
         if (saver.showing() && e.getAction() == KeyEvent.ACTION_DOWN) {
             // any key ends the screensaver and does nothing else
             saverKey = e.getKeyCode();
@@ -1062,6 +1152,9 @@ public final class Home extends Activity {
                 if (direction == View.FOCUS_DOWN && chips.contains(focused) && playing.target() != null) {
                     return playing.target();
                 }
+                if (playing.focused() && (direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT)) {
+                    return playing.beside(focused, direction == View.FOCUS_LEFT ? -1 : 1);
+                }
                 boolean top = chips.contains(focused) || focused == weather || playing.focused();
                 if (direction == View.FOCUS_DOWN && top && heroShown()) return hero;
                 if (direction == View.FOCUS_DOWN && (top || focused == hero)) {
@@ -1200,6 +1293,9 @@ public final class Home extends Activity {
         hint.addView(hintText);
         hint.setVisibility(View.GONE);
         playing = new NowPlaying(this, ui, io, this::openPlaying);
+        playing.onChange(() -> {
+            if (saver.showing()) saverSong();
+        });
         side = new LinearLayout(this);
         side.setOrientation(LinearLayout.VERTICAL);
         side.addView(playing.view, new LinearLayout.LayoutParams(WRAP, WRAP));

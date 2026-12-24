@@ -1,0 +1,5 @@
+* New: while music plays, the screensaver shows its cover with a turning record, title and artist beside the clock
+* New: previous, play/pause and next on the Now playing card, and with left, OK and right in the screensaver
+* The bars on the Now playing card move while something plays
+* A paused title stays on the card after you open another app
+* Fixed: the shadow of the screensaver's clock was cut off on the left
